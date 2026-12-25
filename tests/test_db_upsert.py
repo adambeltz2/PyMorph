@@ -23,6 +23,7 @@ except ImportError:
 try:
     import pgserver  # type: ignore
     import psycopg  # type: ignore
+    from psycopg.conninfo import conninfo_to_dict
 
     HAVE_POSTGRES_TEST_SERVER = True
 except ImportError:
@@ -363,6 +364,7 @@ class PostgresUpsertTests(unittest.TestCase):
         cls._pg_tmp = tempfile.TemporaryDirectory(prefix="pymorph-pg-upsert-")
         cls.pgdir = cls._pg_tmp.name
         cls.server = pgserver.get_server(cls.pgdir, cleanup_mode="delete")
+        cls.pg_info = conninfo_to_dict(cls.server.get_uri())
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -374,15 +376,17 @@ class PostgresUpsertTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name).resolve()
+        info = self.pg_info
         self.connection = {
             "id": "conn_pg",
             "name": "Postgres test",
             "kind": "postgres",
-            "host": self.pgdir,
-            "port": 5432,
-            "database": "postgres",
-            "user": "postgres",
-            "password": "",
+            # pgserver uses a Unix socket folder on POSIX and TCP on Windows.
+            "host": str(info.get("host") or self.pgdir),
+            "port": int(info.get("port") or 5432),
+            "database": str(info.get("dbname") or "postgres"),
+            "user": str(info.get("user") or "postgres"),
+            "password": str(info.get("password") or ""),
             "ssl_mode": "disable",
         }
         with psycopg.connect(self.server.get_uri(), autocommit=True) as db:

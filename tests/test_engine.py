@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -512,7 +513,8 @@ class ProjectFileTests(EngineTestCase):
         project["steps"] = [{"id": "s1", "type": "source", "name": "Load", "config": {"path": "a.csv"}}]
         saved, path = save_project_file(project, str(self.tmp / "myflow"))
         self.assertTrue(path.endswith("myflow.pymorph"))
-        self.assertEqual(Path(path).stat().st_mode & 0o777, 0o644)
+        if os.name != "nt":  # Windows chmod only changes the read-only flag.
+            self.assertEqual(Path(path).stat().st_mode & 0o777, 0o644)
         loaded = load_project_file(path)
         self.assertEqual(loaded, saved)
         with self.assertRaisesRegex(ProjectError, "not a valid"):

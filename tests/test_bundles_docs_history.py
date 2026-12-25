@@ -381,7 +381,10 @@ class BundleImportTests(unittest.TestCase):
         path = self.tmp / name
         with zipfile.ZipFile(path, "w") as archive:
             for member, data in entries.items():
-                archive.writestr(member, data)
+                # ZipInfo() turns backslashes into slashes on Windows. Set the raw name back.
+                info = zipfile.ZipInfo(member.replace("\\", "/"))
+                info.filename = member
+                archive.writestr(info, data)
         return path
 
     def _valid_entries(self) -> dict[str, bytes | str]:

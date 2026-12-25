@@ -16,6 +16,7 @@ from pymorph.table import ProjectError, StepError, Table
 try:  # PostgreSQL integration tests use a temporary embedded server.
     import pgserver  # type: ignore
     import psycopg  # type: ignore
+    from psycopg.conninfo import conninfo_to_dict
 
     HAVE_POSTGRES_TEST_SERVER = True
 except ImportError:  # pragma: no cover - depends on optional test packages
@@ -413,6 +414,7 @@ class PostgresDatabaseTests(unittest.TestCase):
         cls.pgdir = cls._pg_tmp.name
         cls.server = pgserver.get_server(cls.pgdir, cleanup_mode="delete")
         uri = cls.server.get_uri()
+        cls.pg_info = conninfo_to_dict(uri)
         with psycopg.connect(uri, autocommit=True) as db:
             db.execute("DROP TABLE IF EXISTS refresh_orders, readonly_orders, orders CASCADE")
             db.execute("CREATE TABLE orders (id integer PRIMARY KEY, region text, amount numeric(10, 2), qty integer, paid boolean, created_at timestamptz, meta jsonb)")
@@ -438,15 +440,17 @@ class PostgresDatabaseTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name).resolve()
+        info = self.pg_info
         self.connection = {
             "id": "conn_pg",
             "name": "Postgres test",
             "kind": "postgres",
-            "host": self.pgdir,
-            "port": 5432,
-            "database": "postgres",
-            "user": "postgres",
-            "password": "",
+            # pgserver uses a Unix socket folder on POSIX and TCP on Windows.
+            "host": str(info.get("host") or self.pgdir),
+            "port": int(info.get("port") or 5432),
+            "database": str(info.get("dbname") or "postgres"),
+            "user": str(info.get("user") or "postgres"),
+            "password": str(info.get("password") or ""),
             "ssl_mode": "disable",
         }
 

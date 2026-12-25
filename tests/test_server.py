@@ -132,7 +132,7 @@ class ServerTestCase(unittest.TestCase):
         status, saved = self.request("POST", "/api/project/save", {"project": project, "path": str(project_file)})
         self.assertEqual(status, 200)
         self.assertTrue(project_file.exists())
-        self.assertEqual(saved["path"], str(project_file))
+        self.assertEqual(saved["path"], project_file.as_posix())
         self.assertEqual(saved["project_dir"], str(self.tmp))
 
         status, preview = self.request("POST", "/api/preview", {"project": project, "project_dir": str(self.tmp)})

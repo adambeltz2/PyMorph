@@ -361,7 +361,7 @@ class ScheduleServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertFalse(schedule["enabled"])
         self.assertEqual(schedule["every_minutes"], 60)
-        self.assertEqual(schedule["project_path"], str(path))
+        self.assertEqual(schedule["project_path"], Path(path).as_posix())
 
         status, schedule = self.request("POST", "/api/schedule", {"project_path": path, "enabled": True, "every_minutes": 5})
         self.assertEqual(status, 200, schedule)
@@ -392,7 +392,7 @@ class ScheduleServerTests(unittest.TestCase):
         status, history = self.request("GET", "/api/history" + query + "&limit=1")
         self.assertEqual(status, 200)
         self.assertEqual(history["total"], 1)
-        self.assertEqual(history["project_path"], str(path))
+        self.assertEqual(history["project_path"], Path(path).as_posix())
         entry = history["entries"][0]
         self.assertEqual(entry["trigger"], "run")
         self.assertTrue(entry["ok"])
