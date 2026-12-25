@@ -121,7 +121,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         build = self.jobs["build-bundles"]
         items = build["strategy"]["matrix"]["include"]
         systems = {item["os"] for item in items}
-        self.assertEqual(systems, {"ubuntu-latest", "windows-latest", "macos-latest"})
+        self.assertEqual(systems, {"ubuntu-latest", "windows-latest", "macos-15-intel"})
         step_text = "\n".join(str(step) for step in build["steps"])
         self.assertIn("actions/checkout@v4", step_text)
         self.assertIn("actions/setup-python@v5", step_text)

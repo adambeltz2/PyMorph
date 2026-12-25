@@ -28,7 +28,7 @@ jobs:
           - os: windows-latest
             artifact: pymorph-studio-windows
             package: pymorph-studio-windows.zip
-          - os: macos-latest
+          - os: macos-15-intel
             artifact: pymorph-studio-macos
             package: pymorph-studio-macos.zip
     env:
