@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 import warnings
@@ -23,6 +24,7 @@ from pymorph.bundles import (
     BUNDLE_FORMAT_VERSION,
     MANIFEST_NAME,
     BUNDLE_PROJECT_NAME,
+    _validate_member,
     export_project_bundle,
     import_project_bundle,
 )
@@ -381,10 +383,7 @@ class BundleImportTests(unittest.TestCase):
         path = self.tmp / name
         with zipfile.ZipFile(path, "w") as archive:
             for member, data in entries.items():
-                # ZipInfo() turns backslashes into slashes on Windows. Set the raw name back.
-                info = zipfile.ZipInfo(member.replace("\\", "/"))
-                info.filename = member
-                archive.writestr(info, data)
+                archive.writestr(member, data)
         return path
 
     def _valid_entries(self) -> dict[str, bytes | str]:
@@ -407,7 +406,13 @@ class BundleImportTests(unittest.TestCase):
 
     def test_import_rejects_zip_slip_absolute_backslash_and_symlinks(self):
         entries = self._valid_entries()
-        for bad_name in ("../evil.txt", "data/../../evil.txt", "/abs.txt", "C:/evil.txt", "data\\evil.txt", "a//b.txt"):
+        # Python's zipfile turns backslashes into slashes on Windows, so check the rule directly.
+        with self.assertRaisesRegex(ProjectError, "not allowed"):
+            _validate_member("data\\evil.txt")
+        bad_names = ["../evil.txt", "data/../../evil.txt", "/abs.txt", "C:/evil.txt", "a//b.txt"]
+        if os.sep == "/":
+            bad_names.append("data\\evil.txt")
+        for bad_name in bad_names:
             with self.subTest(bad_name=bad_name):
                 path = self._write_zip({**entries, bad_name: "x"})
                 with self.assertRaisesRegex(ProjectError, "not allowed"):

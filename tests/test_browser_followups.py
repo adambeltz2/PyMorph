@@ -8,12 +8,16 @@ not installed.
 from __future__ import annotations
 
 import json
+import sys
 import time
 import unittest
 import zipfile
 from pathlib import Path
 
 from tests.support import AppServer
+
+# On macOS, Ctrl+click opens the context menu, so multi-select uses Command+click.
+MULTI_SELECT_MODIFIER = "Meta" if sys.platform == "darwin" else "Control"
 
 try:
     from playwright.sync_api import sync_playwright
@@ -428,7 +432,7 @@ class BrowserFollowupUITests(unittest.TestCase):
 
         initial_steps = page.locator(".step-link").count()
         page.locator(".step-link").nth(0).click()
-        page.locator(".step-link").nth(1).click(modifiers=["Control"])
+        page.locator(".step-link").nth(1).click(modifiers=[MULTI_SELECT_MODIFIER])
         page.wait_for_selector(".multi-select-panel")
         self.assertIn("2 steps selected", page.inner_text("#inspectorHead"))
         self.assertEqual(page.locator(".step-link.is-multiselected").count(), 2)
@@ -456,7 +460,7 @@ class BrowserFollowupUITests(unittest.TestCase):
         page.wait_for_function("() => document.querySelectorAll('.step-link.is-disabled').length === 0")
 
         page.locator(".step-link").nth(0).click()
-        page.locator(".step-link").nth(1).click(modifiers=["Control"])
+        page.locator(".step-link").nth(1).click(modifiers=[MULTI_SELECT_MODIFIER])
         page.wait_for_selector(".multi-select-panel")
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('.multi-select-panel')")
