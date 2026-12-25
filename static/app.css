@@ -664,6 +664,10 @@ button:focus-visible, .step-link:focus-visible, .flow-card:focus-visible, .fb-ro
 .schedule-row .form-block { margin-bottom: 0; }
 .schedule-row .schedule-every { width: 130px; }
 .schedule-times { margin-top: 8px; color: #667085; font-size: 11.5px; line-height: 1.55; }
+.schedule-alert-test { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 2px 0 10px; }
+.schedule-alert-test .field-hint { margin-top: 0; }
+.schedule-alert-test .field-hint.alert-ok { color: #067647; }
+.schedule-alert-test .field-hint.error-text { color: #b42318; }
 .step-link { position: relative; }
 .flow-card { position: relative; }
 .step-link.is-dragging, .flow-card.is-dragging { opacity: 0.45; }

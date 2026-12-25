@@ -61,6 +61,8 @@ def alert_summary(payload: Mapping[str, Any]) -> str:
     event = str(payload.get("event") or "run-failed")
     project = str(payload.get("project_name") or payload.get("project") or "project")
     error = payload.get("error")
+    if event == "test":
+        return f"PyMorph Studio test alert: {project}. Your alert target works."
     if event == "run-succeeded":
         text = f"PyMorph Studio scheduled run succeeded: {project}."
     elif event == "run-failed":

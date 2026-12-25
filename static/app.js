@@ -5207,6 +5207,10 @@ function historyModalHtml() {
       <div id="scheduleWebhookBlock" ${alertFormat === 'email' ? 'hidden' : ''}>${fieldHtml(`Alert webhook on ${alertFormat === 'slack' ? 'failure (Slack)' : alertFormat === 'teams' ? 'failure (Teams)' : 'failure'} (optional)`, `<input id="scheduleWebhook" class="text-input" type="url" value="${esc(schedule.alert_webhook || '')}" placeholder="https://…" autocomplete="off" spellcheck="false">`, webhookHint)}</div>
       <div id="scheduleEmailBlock" ${alertFormat === 'email' ? '' : 'hidden'}>${fieldHtml('Send email alerts to', `<input id="scheduleAlertEmail" class="text-input" type="email" value="${esc(schedule.alert_email || '')}" placeholder="ops@example.com" autocomplete="off" spellcheck="false">`, 'Email alerts use the SMTP settings in <code>PYMORPH_SMTP_HOST</code>, <code>PYMORPH_SMTP_PORT</code>, <code>PYMORPH_SMTP_USER</code>, <code>PYMORPH_SMTP_PASSWORD</code>, <code>PYMORPH_SMTP_FROM</code>, and <code>PYMORPH_SMTP_TLS</code>.')}</div>
       <div class="form-block"><label class="check-line"><input type="checkbox" id="scheduleAlertOnSuccess" class="chk" ${schedule.alert_on_success ? 'checked' : ''}><span>Also send an alert when a scheduled run succeeds</span></label></div>
+      <div class="schedule-alert-test">
+        <button type="button" class="btn btn-secondary btn-compact" id="scheduleTestAlert">${icon('send', 14)} Send test alert</button>
+        <span class="field-hint" id="scheduleAlertTestResult" role="status" aria-live="polite">Sends one test message to the target above. It does not save the schedule.</span>
+      </div>
       <div class="schedule-times">
         <strong>Upcoming runs</strong>
         ${upcoming.length ? `<ul class="schedule-upcoming" id="scheduleUpcoming">${upcoming.map((time) => `<li>${esc(formatRunTime(time))}</li>`).join('')}</ul>` : '<p class="field-hint" id="scheduleUpcomingEmpty">Turn the schedule on and save to see the next five run times.</p>'}
@@ -5260,6 +5264,8 @@ function bindHistoryModal() {
   if (formatEl) formatEl.addEventListener('change', syncAlertFields);
   syncModeFields();
   syncAlertFields();
+  const testAlert = $('#scheduleTestAlert');
+  if (testAlert) testAlert.addEventListener('click', sendTestAlertFromModal);
   const save = $('#histScheduleSave');
   if (save) save.addEventListener('click', saveScheduleFromModal);
   const refresh = $('#histRefresh');
@@ -5369,6 +5375,64 @@ async function saveScheduleFromModal() {
     if (historyUI) historyUI.error = error.message || String(error);
   }
   renderHistoryModal();
+}
+
+async function sendTestAlertFromModal() {
+  if (!historyUI || !state.path) return;
+  const formatEl = $('#scheduleAlertFormat');
+  const webhookEl = $('#scheduleWebhook');
+  const emailEl = $('#scheduleAlertEmail');
+  const retriesEl = $('#scheduleAlertRetries');
+  const alert_format = formatEl ? formatEl.value : 'json';
+  const alert_webhook = webhookEl ? String(webhookEl.value || '').trim() : '';
+  const alert_email = emailEl ? String(emailEl.value || '').trim() : '';
+  let alert_retries = retriesEl ? Number(String(retriesEl.value).trim()) : 2;
+  const button = $('#scheduleTestAlert');
+  const resultEl = $('#scheduleAlertTestResult');
+  const showResult = (ok, text) => {
+    if (!resultEl) return;
+    resultEl.textContent = text;
+    resultEl.classList.toggle('alert-ok', ok === true);
+    resultEl.classList.toggle('error-text', ok === false);
+  };
+  if (!Number.isFinite(alert_retries) || Math.round(alert_retries) !== alert_retries || alert_retries < 0 || alert_retries > 5) {
+    showResult(false, 'Enter alert retries as a whole number between 0 and 5.');
+    return;
+  }
+  if (alert_format === 'email') {
+    if (!alert_email) {
+      showResult(false, 'Enter an email address for the alert.');
+      if (emailEl) emailEl.focus();
+      return;
+    }
+  } else if (!alert_webhook) {
+    showResult(false, 'Enter a webhook URL for the alert.');
+    if (webhookEl) webhookEl.focus();
+    return;
+  }
+  if (button) button.disabled = true;
+  showResult(null, 'Sending test alert…');
+  try {
+    const result = await postJson('/api/schedule/test', {
+      project_path: state.path, path: state.path, alert_webhook, alert_format, alert_email, alert_retries
+    });
+    if (!historyUI) return;
+    if (result && result.ok) {
+      showResult(true, 'Test alert sent.');
+      toast('Test alert sent.', 'success', 4200);
+    } else {
+      const message = `Test alert failed: ${(result && result.error) || 'unknown error'}`;
+      showResult(false, message);
+      toast(message, 'error', 5200);
+    }
+  } catch (error) {
+    if (!historyUI) return;
+    const message = `Test alert failed: ${error.message || error}`;
+    showResult(false, message);
+    toast(message, 'error', 5200);
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 /* ---------------------------------------------------------------- File browser */

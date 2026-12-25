@@ -34,7 +34,7 @@ from .project_env import read_project_env, write_project_env
 from .projects import DEFAULT_STEP_NAMES, load_project_file, new_project, save_project_file
 from .recent import list_recent, record_recent
 from .runner import run_project
-from .scheduler import SchedulerThread, get_schedule, set_schedule
+from .scheduler import SchedulerThread, get_schedule, send_test_alert, set_schedule
 from .secrets import backend_name, delete_secret, describe_secrets, set_secret
 from .sources import DATA_EXTENSIONS
 from .table import MorphError
@@ -443,6 +443,19 @@ class StudioHandler(BaseHTTPRequestHandler):
         entry["project_path"] = _display_app_path(entry["project_path"])
         self._send_json(200, entry)
 
+    def _handle_schedule_test(self) -> None:
+        body = self._read_json()
+        raw_path = str(body.get("project_path") or body.get("path") or "").strip()
+        absolute = _resolve_app_path(raw_path) if raw_path else ""
+        result = send_test_alert(
+            absolute,
+            alert_webhook=body.get("alert_webhook", ""),
+            alert_format=body.get("alert_format") or "json",
+            alert_email=body.get("alert_email", ""),
+            alert_retries=body.get("alert_retries", 2),
+        )
+        self._send_json(200, result)
+
     def _handle_recent(self) -> None:
         projects: list[dict[str, Any]] = []
         for item in list_recent():
@@ -639,6 +652,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._handle_db_tables()
             elif route == "/api/schedule":
                 self._handle_schedule_set()
+            elif route == "/api/schedule/test":
+                self._handle_schedule_test()
             elif route == "/api/validate-expression":
                 self._handle_validate_expression()
             elif route == "/api/diff":

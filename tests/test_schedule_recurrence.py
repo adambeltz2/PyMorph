@@ -494,6 +494,8 @@ class AlertDeliveryTests(unittest.TestCase):
         ok = alert_summary({"event": "run-succeeded", "project_name": "Sales"})
         self.assertIn("succeeded", ok)
         self.assertNotIn("Error", ok)
+        test_message = alert_summary({"event": "test", "project_name": "Sales"})
+        self.assertEqual(test_message, "PyMorph Studio test alert: Sales. Your alert target works.")
         self.assertEqual(validate_email(""), "")
         self.assertEqual(validate_email(" ops@example.test "), "ops@example.test")
         for bad in ("ops", "ops@", "a b@example.test", "ops@example"):

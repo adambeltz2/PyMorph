@@ -132,6 +132,60 @@ class FollowupServerTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("time", str(error).lower())
 
+    def test_schedule_test_alert_endpoint(self):
+        project_path, _project_data = self._saved_project()
+        received: list[dict] = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):  # noqa: N802
+                length = int(self.headers.get("Content-Length") or 0)
+                received.append(json.loads(self.rfile.read(length).decode("utf-8")))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def log_message(self, format, *args):  # noqa: A002
+                return
+
+        webhook = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=webhook.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{webhook.server_address[1]}/hook"
+        try:
+            status, result = self.request(
+                "POST",
+                "/api/schedule/test",
+                {
+                    "project_path": str(project_path),
+                    "alert_webhook": url,
+                    "alert_format": "slack",
+                    "alert_retries": 0,
+                },
+            )
+        finally:
+            webhook.shutdown()
+            webhook.server_close()
+            thread.join(timeout=5)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result, {"ok": True, "format": "slack", "error": None, "status": 200, "attempts": 1})
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0]["text"], "PyMorph Studio test alert: Follow-up project. Your alert target works.")
+
+        status, error = self.request(
+            "POST",
+            "/api/schedule/test",
+            {"project_path": str(project_path), "alert_format": "json", "alert_webhook": ""},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("webhook URL", str(error))
+        status, error = self.request(
+            "POST",
+            "/api/schedule/test",
+            {"project_path": str(project_path), "alert_format": "email", "alert_email": "not-an-email"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("email", str(error).lower())
+
     def test_secrets_endpoints_never_return_values(self):
         status, payload = self.request("GET", "/api/secrets")
         self.assertEqual(status, 200)

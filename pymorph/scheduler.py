@@ -615,6 +615,56 @@ def _stored_alert(result: dict[str, Any]) -> dict[str, Any]:
     return stored
 
 
+def send_test_alert(
+    project_path: str = "",
+    *,
+    alert_webhook: Any = "",
+    alert_format: Any = "json",
+    alert_email: Any = "",
+    alert_retries: Any = DEFAULT_ALERT_RETRIES,
+) -> dict[str, Any]:
+    """Send one test alert with the given settings.
+
+    Raises ``ProjectError`` when a setting is not valid. Delivery problems do
+    not raise: they return ``ok=False`` with the error text. The test alert
+    does not run the project, change run history, or save the schedule.
+    """
+    fmt = _clean_alert_format(alert_format)
+    webhook = validate_webhook_url(alert_webhook)
+    email = validate_email(alert_email)
+    retries = _clean_alert_retries(alert_retries)
+    key = _project_key(project_path) if str(project_path or "").strip() else ""
+    project_name = Path(key).stem if key else "Untitled project"
+    if key and Path(key).is_file():
+        try:
+            project = load_project_file(key)
+            project_name = str(project.get("name") or project_name) or project_name
+        except Exception:
+            pass
+    if fmt == "email":
+        if not email:
+            raise ProjectError("Enter an email address for the alert.")
+        entry: dict[str, Any] = {"alert_format": "email", "alert_email": email}
+    else:
+        if not webhook:
+            raise ProjectError("Enter a webhook URL for the alert.")
+        entry = {"alert_format": fmt, "alert_webhook": webhook, "alert_retries": retries}
+    payload = {
+        "event": "test",
+        "project": key,
+        "project_name": project_name,
+        "trigger": "test",
+        "finished_at": _iso(_now()),
+    }
+    sent = _send_schedule_alert(entry, payload) or {"ok": False, "error": "No alert target is set."}
+    result: dict[str, Any] = {"ok": bool(sent.get("ok")), "format": fmt, "error": sent.get("error")}
+    if sent.get("status") is not None:
+        result["status"] = sent.get("status")
+    if sent.get("attempts") is not None:
+        result["attempts"] = sent.get("attempts")
+    return result
+
+
 def run_due(
     *,
     now: datetime | None = None,

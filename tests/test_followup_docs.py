@@ -83,6 +83,7 @@ class DocsAndReleaseTests(unittest.TestCase):
             "Templates and recent projects",
             "Schedule parameters",
             "Schedule alert webhook",
+            "Send test alert",
             "Missed-run policy",
             "pagination",
             "MySQL",

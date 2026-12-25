@@ -9,12 +9,13 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 from pymorph.alerts import send_webhook, validate_webhook_url
 from pymorph.history import load_runs, make_entry, record_run
 from pymorph.locks import acquire_project_lock
 from pymorph.projects import normalize_project, save_project_file
-from pymorph.scheduler import get_schedule, run_due, set_schedule
+from pymorph.scheduler import get_schedule, run_due, send_test_alert, set_schedule
 from pymorph.table import ProjectError
 
 try:
@@ -346,6 +347,87 @@ class ExtendedScheduleTests(unittest.TestCase):
         self.assertEqual(len(reports), 1)
         self.assertTrue(reports[0]["ok"])
         self.assertEqual(len(calls), 1)
+
+    def test_test_alert_sends_webhook_with_selected_format(self):
+        result = send_test_alert(
+            self.project,
+            alert_webhook=self.webhook.url,
+            alert_format="json",
+            alert_retries=0,
+        )
+        self.assertEqual(
+            result,
+            {"ok": True, "format": "json", "error": None, "status": 200, "attempts": 1},
+        )
+        request = self.webhook.requests[-1]
+        self.assertEqual(request["headers"]["x-pymorph-event"], "test")
+        body = request["body"]
+        self.assertEqual(body["event"], "test")
+        self.assertEqual(body["trigger"], "test")
+        self.assertEqual(body["project"], str(Path(self.project).resolve()))
+        self.assertEqual(body["project_name"], "Scheduled flow")
+        self.assertTrue(body["finished_at"].endswith("Z"))
+
+        self.webhook.requests.clear()
+        slack = send_test_alert(self.project, alert_webhook=self.webhook.url, alert_format="slack", alert_retries=0)
+        self.assertEqual((slack["ok"], slack["format"], slack["status"]), (True, "slack", 200))
+        self.assertEqual(
+            self.webhook.requests[-1]["body"],
+            {"text": "PyMorph Studio test alert: Scheduled flow. Your alert target works."},
+        )
+
+        self.webhook.requests.clear()
+        teams = send_test_alert(self.project, alert_webhook=self.webhook.url, alert_format="teams", alert_retries=2)
+        self.assertTrue(teams["ok"])
+        self.assertEqual(teams["attempts"], 1)
+        self.assertEqual(self.webhook.requests[-1]["body"]["@type"], "MessageCard")
+        # A test alert does not run the project or change history.
+        self.assertEqual(load_runs(self.project)["total"], 0)
+        self.assertFalse((self.tmp / "out").exists())
+
+    def test_test_alert_validation_and_delivery_failure(self):
+        with self.assertRaisesRegex(ProjectError, "webhook URL"):
+            send_test_alert(self.project, alert_webhook="", alert_format="json")
+        with self.assertRaisesRegex(ProjectError, "webhook URL"):
+            send_test_alert(self.project, alert_webhook="ftp://bad", alert_format="slack")
+        with self.assertRaisesRegex(ProjectError, "email address"):
+            send_test_alert(self.project, alert_format="email", alert_email="")
+        with self.assertRaisesRegex(ProjectError, "valid email"):
+            send_test_alert(self.project, alert_format="email", alert_email="nope")
+        with self.assertRaisesRegex(ProjectError, "Alert format"):
+            send_test_alert(self.project, alert_webhook=self.webhook.url, alert_format="pager")
+        with self.assertRaisesRegex(ProjectError, "Alert retries"):
+            send_test_alert(self.project, alert_webhook=self.webhook.url, alert_retries=6)
+        self.webhook.status = 503
+        failed = send_test_alert(self.project, alert_webhook=self.webhook.url, alert_format="teams", alert_retries=0)
+        self.assertEqual(
+            failed,
+            {"ok": False, "format": "teams", "error": "Webhook returned HTTP 503.", "status": 503, "attempts": 1},
+        )
+        self.assertEqual(load_runs(self.project)["total"], 0)
+
+    def test_test_alert_email_uses_target_and_summary(self):
+        with mock.patch("pymorph.scheduler.send_email_alert", return_value={"ok": True, "error": None}) as sent:
+            result = send_test_alert(
+                self.project,
+                alert_format="email",
+                alert_email="ops@example.test",
+                alert_retries=4,
+            )
+        self.assertEqual(result, {"ok": True, "format": "email", "error": None})
+        sent.assert_called_once()
+        to, subject, text = sent.call_args.args
+        self.assertEqual(to, "ops@example.test")
+        self.assertEqual(subject, "PyMorph Studio alert: test - Scheduled flow")
+        self.assertEqual(text, "PyMorph Studio test alert: Scheduled flow. Your alert target works.")
+        self.assertEqual(sent.call_args.kwargs, {"timeout": 8.0})
+
+        with mock.patch(
+            "pymorph.scheduler.send_email_alert",
+            return_value={"ok": False, "error": "Email alerts need PYMORPH_SMTP_HOST."},
+        ):
+            failed = send_test_alert(self.project, alert_format="email", alert_email="ops@example.test")
+        self.assertEqual(failed, {"ok": False, "format": "email", "error": "Email alerts need PYMORPH_SMTP_HOST."})
 
 
 if __name__ == "__main__":

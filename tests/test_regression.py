@@ -143,6 +143,8 @@ class PlatformGuardTests(unittest.TestCase):
             "function refreshHistoryModal",
             "function historyEntryHtml",
             "function saveScheduleFromModal",
+            "function sendTestAlertFromModal",
+            "id=\"scheduleTestAlert\"",
             "function incrementalFieldsHtml",
             "function bindIncrementalFields",
             "function copySelectedStep",

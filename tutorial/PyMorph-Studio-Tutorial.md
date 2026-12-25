@@ -338,9 +338,9 @@ Run these checks in a terminal in the project folder with the virtual environmen
    [1/3] Python syntax check ... OK
    [2/3] Browser script syntax check ... OK
    [3/3] Regression tests in ...
-   Ran 489 tests in ...
+   Ran 493 tests in ...
    OK (skipped=2)
-   Self-test passed. 489 tests ran.
+   Self-test passed. 493 tests ran.
    ```
 
    - `[2/3]` says `skipped (node is not installed)` when Node.js is not installed. That is fine; the other checks still run.
@@ -1016,6 +1016,7 @@ The **Check data** step is a data quality gate. It passes the table through unch
    - **Alert delivery:** choose **JSON webhook** (default), **Slack**, **Teams**, or **Email**. Slack sends `{"text": "..."}`. Teams sends a MessageCard with `summary` and `sections`. Email sends a short message to **Alert email** through the SMTP server in the `PYMORPH_SMTP_*` settings (see [section 41](#41-operations-schedules-alerts-services-docker-ci-portable-builds-and-checks)).
    - **Alert on success:** tick to send the same kind of alert when a scheduled run succeeds (`event: "run-succeeded"`). Leave it off to alert only on failure.
    - **Alert retries:** 0 to 5 (default 2). Network errors, HTTP 429, and HTTP 5xx are retried with backoff. A numeric `Retry-After` header is honored up to 30 seconds.
+   - **Send test alert:** click **Send test alert** to send one test message to the target in the form, with the chosen delivery and retries. It does not run the project or save the schedule. JSON, Slack, and Teams get `event: "test"`; email sends the subject `PyMorph Studio alert: test - <project>`. The result shows next to the button.
    - **If scheduled runs were missed:** choose **Skip missed runs** or **Run once after a missed run** (the default). A slot is missed when it is overdue by at least one full period (the interval, one day, or one week). Skip advances the next run without running or adding history. Run once starts a single catch-up run, then waits for the next period.
 5. **Upcoming** shows the next five run times in your local time. Click **Save schedule**.
 6. The timer starts while PyMorph Studio is running and checks for due projects every few seconds. A scheduled run uses the **saved** project file, writes exports, database tables, and API requests just like the Run button, and adds a **Schedule** entry to the history. History shows the parameters used and any alert result.
@@ -1370,6 +1371,7 @@ The **Connections** editor includes **MySQL** and **SQL Server** next to SQLite,
   Put these in the environment that starts PyMorph Studio, not in the project file.
 - **Alert on success** is off by default. Turn it on to send `event: "run-succeeded"` alerts too.
 - **Retries:** each alert tries 0 to 5 extra times (default 2) on network errors, HTTP 429, and HTTP 5xx, with backoff. A numeric `Retry-After` header is honored up to 30 seconds. History stores the final alert result.
+- **Test the alert target:** click **Send test alert** in the schedule block before you rely on it. It uses the values in the form (saved or not), sends `event: "test"` with the header `X-PyMorph-Event: test`, honors **Retries**, and does not run the project, change History, or save the schedule.
 - The webhook gets a POST with the `X-PyMorph-Event: run-failed` header for the default JSON format. Example body:
 
   ```json
@@ -1511,7 +1513,8 @@ In the same schedule block:
    - **Email** sends a short message through SMTP. Set these environment variables where PyMorph starts (not in the project file): `PYMORPH_SMTP_HOST`, `PYMORPH_SMTP_PORT` (default 587), `PYMORPH_SMTP_USER`, `PYMORPH_SMTP_PASSWORD`, `PYMORPH_SMTP_FROM` (default is the user name), and `PYMORPH_SMTP_TLS` (`starttls` default, `ssl`, or `none`).
 3. Tick **Alert on success** to also send the alert when the run succeeds. It is off by default.
 4. Set **Alert retries** from 0 to 5 (default 2). A network error, HTTP 429, or HTTP 5xx response is retried with backoff. A numeric `Retry-After` header is honored up to 30 seconds.
-5. Save the schedule. History shows the alert result. An alert error does not change the run result.
+5. Click **Send test alert** to check the target with the settings in the form. It sends one test message and does not save the schedule or run the project.
+6. Save the schedule. History shows the alert result. An alert error does not change the run result.
 
 ### Secrets key store
 
