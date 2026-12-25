@@ -18,7 +18,7 @@ from pymorph.table import ProjectError
 class ProjectEnvTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.project_path = self.tmp / "sales.pymorph"
         save_project_file(new_project("Sales"), str(self.project_path))
         clear_dotenv_cache()

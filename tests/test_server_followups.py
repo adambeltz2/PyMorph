@@ -53,7 +53,7 @@ class FollowupServerTests(unittest.TestCase):
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
 
     def tearDown(self):
         self._tmp.cleanup()

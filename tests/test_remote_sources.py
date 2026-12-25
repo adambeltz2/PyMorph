@@ -25,7 +25,7 @@ class FakeBody:
 class RemoteSourceTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.csv = b"id,name,amount\n1,Ann,10.5\n2,Bob,20\n3,Cy,7\n"
 
     def tearDown(self):

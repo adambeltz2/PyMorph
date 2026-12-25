@@ -279,6 +279,7 @@ class CloudExportSFTPTests(unittest.TestCase):
 class CloudExportSharedTests(unittest.TestCase):
     def test_local_export_still_works_and_remote_partition_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
+            tmp = str(Path(tmp).resolve())
             target, count, fmt = write_table(TABLE, "local.csv", {"format": "auto"}, tmp)
             self.assertEqual(Path(target), Path(tmp).resolve() / "local.csv")
             self.assertEqual((count, fmt), (2, "csv"))

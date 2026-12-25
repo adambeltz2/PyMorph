@@ -138,7 +138,7 @@ class HistoryExtraTests(unittest.TestCase):
 class ExtendedScheduleTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self._env = env_overrides(PYMORPH_DATA_DIR=str(self.tmp / "runtime"))
         self._env.__enter__()
         self.folder = self.tmp / "sched"

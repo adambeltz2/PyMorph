@@ -124,7 +124,7 @@ class CheckRuleTests(unittest.TestCase):
 class CheckRunTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         (self.tmp / "orders.csv").write_text("id,region,amount\n1,West,10\n2,East,20\n3,East,30\n", encoding="utf-8")
 
     def tearDown(self):

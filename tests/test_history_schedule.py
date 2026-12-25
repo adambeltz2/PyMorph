@@ -64,7 +64,7 @@ def real_project() -> dict:
 class HistoryStorageTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -134,7 +134,7 @@ class HistoryStorageTests(unittest.TestCase):
 class ScheduleTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self._old_data = os.environ.get("PYMORPH_DATA_DIR")
         os.environ["PYMORPH_DATA_DIR"] = str(self.tmp / "runtime")
         self.folder = self.tmp / "sched"
@@ -329,7 +329,7 @@ class ScheduleServerTests(unittest.TestCase):
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         (self.tmp / "sales.csv").write_text(SALES_CSV, encoding="utf-8")
 
     def tearDown(self):

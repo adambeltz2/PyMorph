@@ -129,7 +129,7 @@ class FakeSMTP:
 class ScheduleBaseTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self._old_data = os.environ.get("PYMORPH_DATA_DIR")
         os.environ["PYMORPH_DATA_DIR"] = str(self.tmp / "runtime")
         self.folder = self.tmp / "sched"

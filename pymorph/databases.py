@@ -269,7 +269,8 @@ def _run_sqlite_query(db: sqlite3.Connection, sql: str) -> Table:
         if "not authorized" in message.lower():
             message = "This step only reads data. Use a SELECT query."
         raise StepError(f"SQLite query failed: {message}") from None
-    except sqlite3.Error as exc:
+    except (sqlite3.Error, sqlite3.Warning) as exc:
+        # Python 3.10 raises sqlite3.Warning (not an Error) for more than one statement.
         raise StepError(f"SQLite query failed: {exc}") from None
     finally:
         db.set_progress_handler(None, 0)

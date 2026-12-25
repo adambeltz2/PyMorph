@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pgserver>=0.1.4"]
+test = ["pgserver>=0.1.4", "tomli>=2.0; python_version < '3.11'"]
 mysql = ["pymysql>=1.0"]
 sqlserver = ["pyodbc>=5.0"]
 cloud = ["boto3>=1.28", "paramiko>=3.0"]

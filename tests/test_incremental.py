@@ -71,7 +71,7 @@ class WatermarkUnitTests(unittest.TestCase):
 class IncrementalRunTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         (self.tmp / "data.csv").write_text(CSV_HEAD + "".join(CSV_ROWS), encoding="utf-8")
         self.project_path = self.tmp / "flow.pymorph"
         self.key = f"{self.project_path.resolve()}::src"

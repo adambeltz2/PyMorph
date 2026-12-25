@@ -141,7 +141,7 @@ class ProjectExtrasTests(unittest.TestCase):
 class RunnerFollowupTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         (self.tmp / "items.csv").write_text("name,status,amount\nA,Paid,10\nB,Open,20\nC,Paid,30\n", encoding="utf-8")
 
     def tearDown(self):

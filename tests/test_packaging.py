@@ -20,12 +20,16 @@ from tests.support import ROOT
 try:
     import tomllib
 except ImportError:  # Python 3.10
-    tomllib = None
+    try:
+        import tomli as tomllib
+    except ImportError:
+        tomllib = None
 
 
 class PackagingTests(unittest.TestCase):
     def test_pyproject_defines_command_and_assets(self):
-        self.assertIsNotNone(tomllib, "tomllib is needed to read pyproject.toml")
+        if tomllib is None:
+            self.skipTest("tomllib (Python 3.11+) or tomli is needed to read pyproject.toml")
         data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         project = data["project"]
         self.assertEqual(project["name"], "pymorph-studio")

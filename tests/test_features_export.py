@@ -36,7 +36,7 @@ except ImportError:  # pragma: no cover - depends on optional packages
 class SafeAppendSqliteTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.db_path = self.tmp / "sales.db"
         self.connection = {"id": "conn_sales", "name": "Sales data", "kind": "sqlite", "path": "sales.db"}
         sqlite3.connect(self.db_path).close()
@@ -167,7 +167,7 @@ class SafeAppendSqliteTests(unittest.TestCase):
 class SafeAppendDuckDbTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.db_path = self.tmp / "warehouse.duckdb"
         self.connection = {"id": "conn_wh", "name": "Warehouse", "kind": "duckdb", "path": "warehouse.duckdb"}
         duckdb.connect(str(self.db_path)).close()
@@ -291,7 +291,7 @@ class ApiExportTests(unittest.TestCase):
     def setUp(self) -> None:
         FakeCollectHandler.requests.clear()
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.table = Table(["id", "name", "amount"], [[1, "Ann", 10.5], [2, "Bob", None]])
         self.connection = clean_api_connection(
             {"id": "api_collect", "name": "Collector", "base_url": self.base_url, "auth_type": "bearer", "token": "secret-token"}
@@ -447,7 +447,7 @@ class ApiExportTests(unittest.TestCase):
 class DotEnvTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

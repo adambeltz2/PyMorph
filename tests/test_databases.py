@@ -25,7 +25,7 @@ except ImportError:  # pragma: no cover - depends on optional test packages
 class SqliteDatabaseTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.db_path = self.tmp / "sales.db"
         db = sqlite3.connect(self.db_path)
         db.executescript(
@@ -437,7 +437,7 @@ class PostgresDatabaseTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.connection = {
             "id": "conn_pg",
             "name": "Postgres test",

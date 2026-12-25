@@ -30,7 +30,7 @@ except ImportError:  # pragma: no cover - depends on optional packages
 class ParquetFileTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -98,7 +98,7 @@ class ParquetFileTests(unittest.TestCase):
 class DuckdbDatabaseTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.db_path = self.tmp / "warehouse.duckdb"
         db = duckdb.connect(str(self.db_path))
         db.execute("CREATE TABLE regions (region VARCHAR PRIMARY KEY, manager VARCHAR)")

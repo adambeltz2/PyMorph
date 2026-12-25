@@ -29,7 +29,7 @@ except ImportError:  # unittest discovery with tests/ as the top-level folder
 class CliAndInstallCheckTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         (self.tmp / "items.csv").write_text("name,status,amount\nA,Paid,10\nB,Open,20\n", encoding="utf-8")
         self.project_file = self.tmp / "flow.pymorph"
         project = base_project([source_step(), filter_step()])

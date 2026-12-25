@@ -40,7 +40,7 @@ def sqlite_rows(path: Path, sql: str) -> list[tuple]:
 class SqliteUpsertTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.db_path = self.tmp / "upsert.db"
         sqlite3.connect(str(self.db_path)).close()
         self.connection = {"kind": "sqlite", "path": "upsert.db"}
@@ -276,7 +276,7 @@ class SqliteUpsertTests(unittest.TestCase):
 class DuckDbUpsertTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         duckdb.connect(str(self.tmp / "upsert.duckdb")).close()
         self.connection = {"kind": "duckdb", "path": "upsert.duckdb"}
 
@@ -373,7 +373,7 @@ class PostgresUpsertTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.connection = {
             "id": "conn_pg",
             "name": "Postgres test",

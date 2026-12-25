@@ -36,7 +36,7 @@ def _run_step(step_type: str, config: dict, prev: Table, base_dir: str):
 class SqlStepTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.prev = Table(
             ["region", "product", "amount", "note"],
             [
@@ -119,7 +119,7 @@ class SqlStepTests(unittest.TestCase):
 class PivotUnpivotTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.prev = Table(
             ["region", "product", "amount"],
             [
@@ -211,7 +211,7 @@ class PivotUnpivotTests(unittest.TestCase):
 class ParquetFolderAndOptionTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -341,7 +341,7 @@ class ParquetFolderAndOptionTests(unittest.TestCase):
 class DuckDbPreviewCapTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.connection = {"id": "conn_wh", "name": "Warehouse", "kind": "duckdb", "path": "warehouse.duckdb"}
         duckdb.connect(str(self.tmp / "warehouse.duckdb")).close()
         write_database_table(
@@ -413,7 +413,7 @@ class ColumnStatsTests(unittest.TestCase):
 class CliTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         data_patch = mock.patch.dict(os.environ, {"PYMORPH_DATA_DIR": str(self.tmp / ".data")})
         data_patch.start()
         self.addCleanup(data_patch.stop)

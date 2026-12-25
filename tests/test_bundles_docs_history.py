@@ -135,7 +135,7 @@ def write_workspace(root: Path) -> Path:
 class BundleExportTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.project_dir = self.tmp / "project"
         self.project_dir.mkdir()
         self.project_path = write_workspace(self.project_dir)
@@ -301,7 +301,7 @@ class BundleExportTests(unittest.TestCase):
 class BundleImportTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.project_dir = self.tmp / "project"
         self.project_dir.mkdir()
         self.project_path = write_workspace(self.project_dir)
@@ -473,7 +473,7 @@ class BundleImportTests(unittest.TestCase):
 class WorkflowDocsTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.project = make_project()
         self.project["name"] = "Sales | bundle"
         self.project["params"][0]["description"] = "Smallest | amount\nin dollars"
@@ -619,7 +619,7 @@ class WorkflowDocsTests(unittest.TestCase):
 class BackupHistoryTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
         self.path = self.tmp / "history.pymorph"
         self.first = make_project()
         self.first["api_connections"][0]["header_value"] = "old-header-secret"

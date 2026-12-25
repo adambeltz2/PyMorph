@@ -137,7 +137,7 @@ class ApiTestCase(unittest.TestCase):
     def setUp(self):
         FakeApiHandler.requests.clear()
         self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
+        self.tmp = Path(self._tmp.name).resolve()
 
     def tearDown(self):
         self._tmp.cleanup()

@@ -94,6 +94,32 @@ def _env_stale_seconds() -> float:
     return max(0.0, value)
 
 
+def _windows_pid_alive(pid: int) -> bool:
+    """Check a PID on Windows. os.kill(pid, 0) is CTRL_C_EVENT there and must not be used."""
+    import ctypes
+    from ctypes import wintypes
+
+    # PROCESS_QUERY_LIMITED_INFORMATION also works for processes of other users.
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    handle = kernel32.OpenProcess(0x1000, False, pid)
+    if not handle:
+        # Access denied (5) means the process exists but belongs to another user.
+        return ctypes.get_last_error() == 5
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True
+        return code.value == 259  # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def _pid_alive(pid: Any) -> bool:
     try:
         number = int(pid)
@@ -101,6 +127,8 @@ def _pid_alive(pid: Any) -> bool:
         return False
     if number <= 0:
         return False
+    if os.name == "nt":
+        return _windows_pid_alive(number)
     try:
         os.kill(number, 0)
     except ProcessLookupError:
