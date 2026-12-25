@@ -41,7 +41,7 @@ class CiWorkflowTests(unittest.TestCase):
     def test_existing_test_matrix_is_preserved(self):
         test = self.jobs["test"]
         matrix = test["strategy"]["matrix"]
-        self.assertEqual(matrix["os"], ["ubuntu-latest", "windows-latest", "macos-latest"])
+        self.assertEqual(matrix["os"], ["ubuntu-latest", "windows-latest", "macos-15-intel"])
         self.assertEqual(matrix["python-version"], ["3.10", "3.11", "3.12", "3.13"])
         steps = test["steps"]
         runs = "\n".join(str(step.get("run", "")) for step in steps)

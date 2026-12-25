@@ -132,7 +132,7 @@ class DocsAndReleaseTests(unittest.TestCase):
         for token in (
             "ubuntu-latest",
             "windows-latest",
-            "macos-latest",
+            "macos-15-intel",
             '"3.10"',
             '"3.11"',
             '"3.12"',
