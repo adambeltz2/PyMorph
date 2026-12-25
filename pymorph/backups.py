@@ -19,7 +19,7 @@ from .table import ProjectError
 
 BACKUP_DIR_NAME = ".pymorph_backups"
 DEFAULT_KEEP = 5
-_STAMP_RE = re.compile(r"^\d{8}-\d{6}-\d{6}(?:-\d+)?$")
+_STAMP_RE = re.compile(r"^(\d{8}-\d{6}-\d{6})(?:-(\d+))?$")
 
 
 def _target(project_path) -> Path:
@@ -40,19 +40,21 @@ def _backup_files(project_path) -> list[Path]:
     if not folder.is_dir():
         return []
     prefix, suffix = _backup_parts(target)
-    found: list[Path] = []
+    found: list[tuple[tuple[str, int], Path]] = []
     try:
         for item in folder.iterdir():
             name = item.name
             if not item.is_file() or not name.startswith(prefix) or not name.endswith(suffix):
                 continue
             middle = name[len(prefix) : len(name) - len(suffix)]
-            if _STAMP_RE.match(middle):
-                found.append(item)
+            match = _STAMP_RE.match(middle)
+            if match:
+                # A "-2" backup made in the same stamp tick is newer than the plain name.
+                found.append(((match.group(1), int(match.group(2) or 1)), item))
     except OSError:
         return []
-    found.sort(key=lambda item: item.name, reverse=True)
-    return found
+    found.sort(key=lambda entry: entry[0], reverse=True)
+    return [item for _, item in found]
 
 
 def make_backup(project_path, *, keep: int = DEFAULT_KEEP, previous_text: str | None = None) -> Path | None:

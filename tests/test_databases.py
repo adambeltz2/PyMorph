@@ -411,7 +411,9 @@ class PostgresDatabaseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls._pg_tmp = tempfile.TemporaryDirectory(prefix="pymorph-pg-")
-        cls.pgdir = cls._pg_tmp.name
+        # Let pgserver create the data folder: Python 3.12+ temp folders have an owner-only
+        # ACL on Windows that the bundled initdb cannot use.
+        cls.pgdir = str(Path(cls._pg_tmp.name) / "pgdata")
         cls.server = pgserver.get_server(cls.pgdir, cleanup_mode="delete")
         uri = cls.server.get_uri()
         cls.pg_info = conninfo_to_dict(uri)

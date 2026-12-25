@@ -4435,11 +4435,12 @@ function showRunProgress(visible, percent = 0, message = 'Running…') {
 function startRunProgressPolling(runId, seq) {
   stopRunProgressPolling();
   showRunProgress(true, 0, 'Running…');
-  state.runProgressTimer = setInterval(async () => {
-    if (seq !== state.runSeq) return;
+  const timer = setInterval(async () => {
+    if (seq !== state.runSeq || state.runProgressTimer !== timer) return;
     try {
       const info = await api(`/api/run-progress?id=${encodeURIComponent(runId)}`);
-      if (seq !== state.runSeq || !info) return;
+      // The run can finish while a poll is in flight; do not show the bar again.
+      if (seq !== state.runSeq || !info || state.runProgressTimer !== timer) return;
       const total = Number(info.total || 0);
       const done = Number(info.done || 0);
       const rawPercent = Number(info.percent);
@@ -4449,6 +4450,7 @@ function startRunProgressPolling(runId, seq) {
       showRunProgress(true, percent, label);
     } catch (error) { /* progress is best-effort */ }
   }, 200);
+  state.runProgressTimer = timer;
 }
 
 function stopRunProgressPolling() {
