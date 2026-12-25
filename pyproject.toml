@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pymorph-studio"
+version = "0.4.0"
+description = "PyMorph Studio - a local visual data workspace with a Python engine"
+requires-python = ">=3.10"
+dependencies = [
+    "openpyxl>=3.1",
+    "psycopg[binary]>=3.2",
+    "pyarrow>=15",
+    "duckdb>=1.0",
+]
+
+[project.optional-dependencies]
+test = ["pgserver>=0.1.4"]
+mysql = ["pymysql>=1.0"]
+sqlserver = ["pyodbc>=5.0"]
+cloud = ["boto3>=1.28", "paramiko>=3.0"]
+secrets = ["keyring>=24"]
+browser = ["playwright>=1.40"]
+build = ["pyinstaller>=6.0"]
+dev = ["pgserver>=0.1.4", "playwright>=1.40", "pillow>=10.0", "boto3>=1.28", "paramiko>=3.0", "moto[server]>=5.0"]
+
+[project.scripts]
+pymorph = "pymorph.launcher:main"
+
+[tool.setuptools]
+packages = ["pymorph"]
+
+[tool.setuptools.data-files]
+"share/pymorph/static" = [
+    "static/index.html",
+    "static/app.js",
+    "static/app.css",
+    "static/favicon.svg",
+]
+"share/pymorph/examples" = ["examples/regional_sales.pymorph"]
+"share/pymorph/examples/data" = ["examples/data/*"]
+"share/pymorph/examples/tutorials" = ["examples/tutorials/*.pymorph", "examples/tutorials/mock_api.py"]
+"share/pymorph/examples/tutorials/data" = ["examples/tutorials/data/*"]
+"share/pymorph/examples/tutorials/plugins" = ["examples/tutorials/plugins/*.py"]
+"share/pymorph/tutorial" = ["tutorial/*.md"]
+"share/pymorph/tutorial/clips" = ["tutorial/clips/*.mp4"]
+"share/pymorph" = ["CHANGELOG.md"]

@@ -1,0 +1,52 @@
+{
+  "customers": [
+    {
+      "customer_id": "C-01",
+      "name": "Northwind Retail",
+      "region": {
+        "code": "North"
+      },
+      "contact": "Nina Patel"
+    },
+    {
+      "customer_id": "C-02",
+      "name": "Summit Supply",
+      "region": {
+        "code": "North"
+      },
+      "contact": "Owen Brooks"
+    },
+    {
+      "customer_id": "C-03",
+      "name": "Harbor Goods",
+      "region": {
+        "code": "South"
+      },
+      "contact": "Sofia Reyes"
+    },
+    {
+      "customer_id": "C-04",
+      "name": "Pine & Co",
+      "region": {
+        "code": "East"
+      },
+      "contact": "Ethan Kim"
+    },
+    {
+      "customer_id": "C-05",
+      "name": "Metro Mart",
+      "region": {
+        "code": "East"
+      },
+      "contact": "Ava Chen"
+    },
+    {
+      "customer_id": "C-06",
+      "name": "Canyon Traders",
+      "region": {
+        "code": "West"
+      },
+      "contact": "Liam Novak"
+    }
+  ]
+}

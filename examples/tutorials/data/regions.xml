@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<regions>
+  <region>
+    <code>North</code>
+    <manager>Amara Okafor</manager>
+    <target>42000</target>
+  </region>
+  <region>
+    <code>South</code>
+    <manager>Diego Alvarez</manager>
+    <target>36000</target>
+  </region>
+  <region>
+    <code>East</code>
+    <manager>Priya Nair</manager>
+    <target>39000</target>
+  </region>
+  <region>
+    <code>West</code>
+    <manager>Mei Tanaka</manager>
+    <target>33000</target>
+  </region>
+</regions>

@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "name": "Tutorial 08 - Text, Dates, Fill, Rank, and Running Totals",
+  "description": "Clean messy text, extract an order number with a regular expression, add or subtract dates, fill empty cells, rank rows, add running totals, and add a column with a small Python plugin. Preview shows every result without writing exports; Run writes exports/08_orders_enriched.csv. Full instructions: open tutorial/Tutorial-Projects.md in the Tutorials guide.",
+  "steps": [
+    {
+      "id": "t08_source",
+      "type": "source",
+      "name": "Load dirty_orders.csv",
+      "config": {
+        "path": "data/dirty_orders.csv",
+        "format": "auto",
+        "delimiter": ",",
+        "encoding": "",
+        "sheet": "",
+        "record_path": "",
+        "row_path": "",
+        "flatten": false,
+        "columns": "",
+        "limit": "",
+        "incremental_column": "",
+        "incremental_initial": ""
+      }
+    },
+    {
+      "id": "t08_clean",
+      "type": "clean_text",
+      "name": "Clean region, product, status, and rep text",
+      "config": {
+        "columns": [
+          "region",
+          "product",
+          "status",
+          "support_rep"
+        ],
+        "trim": true,
+        "collapse_spaces": true,
+        "case": "title",
+        "find": "",
+        "replace": ""
+      }
+    },
+    {
+      "id": "t08_order_number",
+      "type": "regex_extract",
+      "name": "Extract the order number",
+      "config": {
+        "column": "order_id",
+        "pattern": "^ORD-(\\d+)$",
+        "group": 1,
+        "ignore_case": false,
+        "target": "order_number"
+      }
+    },
+    {
+      "id": "t08_ship_date",
+      "type": "date_math",
+      "name": "Ship date: add 3 days",
+      "config": {
+        "column": "order_date",
+        "mode": "shift",
+        "unit": "days",
+        "amount": 3,
+        "other_column": "",
+        "target": "ship_date"
+      }
+    },
+    {
+      "id": "t08_shipping_days",
+      "type": "date_math",
+      "name": "Days from order to ship",
+      "config": {
+        "column": "ship_date",
+        "mode": "diff",
+        "unit": "days",
+        "amount": 0,
+        "other_column": "order_date",
+        "target": "shipping_days"
+      }
+    },
+    {
+      "id": "t08_fill_status",
+      "type": "fill_empty",
+      "name": "Fill empty status with Pending",
+      "config": {
+        "columns": [
+          "status"
+        ],
+        "method": "value",
+        "value": "Pending",
+        "source_column": ""
+      }
+    },
+    {
+      "id": "t08_fill_rep",
+      "type": "fill_empty",
+      "name": "Fill empty rep from the row above",
+      "config": {
+        "columns": [
+          "support_rep"
+        ],
+        "method": "forward",
+        "value": "",
+        "source_column": ""
+      }
+    },
+    {
+      "id": "t08_revenue",
+      "type": "derive",
+      "name": "Calculate revenue",
+      "config": {
+        "column": "revenue",
+        "expression": "round([units] * [unit_price], 2)",
+        "type": "number"
+      }
+    },
+    {
+      "id": "t08_sort",
+      "type": "sort",
+      "name": "Sort by region and revenue",
+      "config": {
+        "keys": [
+          {
+            "column": "region",
+            "direction": "asc"
+          },
+          {
+            "column": "revenue",
+            "direction": "desc"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t08_rank",
+      "type": "rank",
+      "name": "Rank orders by revenue in each region",
+      "config": {
+        "mode": "rank",
+        "column": "revenue",
+        "direction": "desc",
+        "group_by": [
+          "region"
+        ],
+        "target": "region_rank"
+      }
+    },
+    {
+      "id": "t08_running",
+      "type": "running_total",
+      "name": "Running revenue by region",
+      "config": {
+        "column": "revenue",
+        "group_by": [
+          "region"
+        ],
+        "target": "running_revenue"
+      }
+    },
+    {
+      "id": "t08_check",
+      "type": "check",
+      "name": "Check enriched orders",
+      "config": {
+        "checks": [
+          {
+            "type": "row_count",
+            "op": "eq",
+            "value": 12
+          },
+          {
+            "type": "no_empty",
+            "column": "order_number"
+          },
+          {
+            "type": "no_empty",
+            "column": "region"
+          },
+          {
+            "type": "no_empty",
+            "column": "status"
+          },
+          {
+            "type": "unique",
+            "columns": [
+              "order_id"
+            ]
+          },
+          {
+            "type": "allowed",
+            "column": "region",
+            "values": "North, South, East, West"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t08_export",
+      "type": "export",
+      "name": "Export 08_orders_enriched.csv",
+      "config": {
+        "path": "exports/08_orders_enriched.csv",
+        "format": "csv",
+        "delimiter": ",",
+        "auto_export": true
+      }
+    },
+    {
+      "id": "t08_priority",
+      "type": "plugin",
+      "name": "Add priority label with a plugin",
+      "config": {
+        "path": "plugins/add_priority.py",
+        "function": "transform",
+        "params": {
+          "high_threshold": "500",
+          "label": "High"
+        }
+      }
+    }
+  ]
+}

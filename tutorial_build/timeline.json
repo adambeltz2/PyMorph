@@ -1,0 +1,1904 @@
+{
+ "fps": 30,
+ "sample_rate": 24000,
+ "total_duration": 136.47,
+ "total_frames": 4094,
+ "scenes": [
+  {
+   "index": 1,
+   "id": "intro",
+   "title": "Overview",
+   "lead": 0.7,
+   "voice_duration": 11.112,
+   "duration": 12.762,
+   "start": 0.0,
+   "end": 12.762,
+   "cues": [
+    {
+     "text": "Meet PyMorph Studio.",
+     "start": 0.74,
+     "end": 2.44
+    },
+    {
+     "text": "It connects to your data files and helps you clean,",
+     "start": 2.44,
+     "end": 5.107
+    },
+    {
+     "text": "combine, and summarize them.",
+     "start": 5.107,
+     "end": 7.107
+    },
+    {
+     "text": "The workflow on screen has eight steps.",
+     "start": 7.107,
+     "end": 9.452
+    },
+    {
+     "text": "Select any step to see a live preview.",
+     "start": 9.452,
+     "end": 12.062
+    }
+   ],
+   "words": [
+    {
+     "token": "Meet",
+     "t": 0.8
+    },
+    {
+     "token": "PyMorph",
+     "t": 1.062
+    },
+    {
+     "token": "Studio.",
+     "t": 1.645
+    },
+    {
+     "token": "It",
+     "t": 2.5
+    },
+    {
+     "token": "connects",
+     "t": 2.679
+    },
+    {
+     "token": "to",
+     "t": 3.048
+    },
+    {
+     "token": "your",
+     "t": 3.119
+    },
+    {
+     "token": "data",
+     "t": 3.238
+    },
+    {
+     "token": "files",
+     "t": 3.512
+    },
+    {
+     "token": "and",
+     "t": 4.0
+    },
+    {
+     "token": "helps",
+     "t": 4.083
+    },
+    {
+     "token": "you",
+     "t": 4.333
+    },
+    {
+     "token": "clean,",
+     "t": 4.441
+    },
+    {
+     "token": "combine,",
+     "t": 5.167
+    },
+    {
+     "token": "and",
+     "t": 6.036
+    },
+    {
+     "token": "summarize",
+     "t": 6.107
+    },
+    {
+     "token": "them.",
+     "t": 6.643
+    },
+    {
+     "token": "The",
+     "t": 7.167
+    },
+    {
+     "token": "workflow",
+     "t": 7.357
+    },
+    {
+     "token": "on",
+     "t": 7.833
+    },
+    {
+     "token": "screen",
+     "t": 7.941
+    },
+    {
+     "token": "has",
+     "t": 8.298
+    },
+    {
+     "token": "eight",
+     "t": 8.536
+    },
+    {
+     "token": "steps.",
+     "t": 8.691
+    },
+    {
+     "token": "Select",
+     "t": 9.512
+    },
+    {
+     "token": "any",
+     "t": 9.941
+    },
+    {
+     "token": "step",
+     "t": 10.119
+    },
+    {
+     "token": "to",
+     "t": 10.381
+    },
+    {
+     "token": "see",
+     "t": 10.452
+    },
+    {
+     "token": "a",
+     "t": 10.655
+    },
+    {
+     "token": "live",
+     "t": 10.714
+    },
+    {
+     "token": "preview.",
+     "t": 11.024
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 2,
+   "id": "source",
+   "title": "Connect a data file",
+   "lead": 0.45,
+   "voice_duration": 7.944,
+   "duration": 9.094,
+   "start": 12.762,
+   "end": 21.856,
+   "cues": [
+    {
+     "text": "Let us start with a data connection.",
+     "start": 0.49,
+     "end": 2.309
+    },
+    {
+     "text": "Select the Load orders step.",
+     "start": 2.309,
+     "end": 4.083
+    },
+    {
+     "text": "On the right, you can see the file path,",
+     "start": 4.083,
+     "end": 6.095
+    },
+    {
+     "text": "the format, and the first rows of data.",
+     "start": 6.095,
+     "end": 8.644
+    }
+   ],
+   "words": [
+    {
+     "token": "Let",
+     "t": 0.55
+    },
+    {
+     "token": "us",
+     "t": 0.752
+    },
+    {
+     "token": "start",
+     "t": 0.836
+    },
+    {
+     "token": "with",
+     "t": 1.086
+    },
+    {
+     "token": "a",
+     "t": 1.205
+    },
+    {
+     "token": "data",
+     "t": 1.288
+    },
+    {
+     "token": "connection.",
+     "t": 1.55
+    },
+    {
+     "token": "Select",
+     "t": 2.369
+    },
+    {
+     "token": "the",
+     "t": 2.798
+    },
+    {
+     "token": "Load",
+     "t": 2.893
+    },
+    {
+     "token": "orders",
+     "t": 3.214
+    },
+    {
+     "token": "step.",
+     "t": 3.512
+    },
+    {
+     "token": "On",
+     "t": 4.143
+    },
+    {
+     "token": "the",
+     "t": 4.333
+    },
+    {
+     "token": "right,",
+     "t": 4.429
+    },
+    {
+     "token": "you",
+     "t": 4.786
+    },
+    {
+     "token": "can",
+     "t": 4.929
+    },
+    {
+     "token": "see",
+     "t": 5.048
+    },
+    {
+     "token": "the",
+     "t": 5.202
+    },
+    {
+     "token": "file",
+     "t": 5.298
+    },
+    {
+     "token": "path,",
+     "t": 5.714
+    },
+    {
+     "token": "the",
+     "t": 6.155
+    },
+    {
+     "token": "format,",
+     "t": 6.274
+    },
+    {
+     "token": "and",
+     "t": 6.857
+    },
+    {
+     "token": "the",
+     "t": 6.941
+    },
+    {
+     "token": "first",
+     "t": 7.024
+    },
+    {
+     "token": "rows",
+     "t": 7.369
+    },
+    {
+     "token": "of",
+     "t": 7.643
+    },
+    {
+     "token": "data.",
+     "t": 7.726
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 3,
+   "id": "files",
+   "title": "Add more files",
+   "lead": 0.45,
+   "voice_duration": 10.128,
+   "duration": 11.278,
+   "start": 21.856,
+   "end": 33.134,
+   "cues": [
+    {
+     "text": "To add another file, choose Add step,",
+     "start": 0.49,
+     "end": 2.359
+    },
+    {
+     "text": "then Load a file.",
+     "start": 2.359,
+     "end": 3.5
+    },
+    {
+     "text": "Pick a file from this browser,",
+     "start": 3.5,
+     "end": 4.988
+    },
+    {
+     "text": "or upload one from your computer.",
+     "start": 4.988,
+     "end": 6.892
+    },
+    {
+     "text": "CSV, Excel, JSON, and text files all work.",
+     "start": 6.892,
+     "end": 10.828
+    }
+   ],
+   "words": [
+    {
+     "token": "To",
+     "t": 0.55
+    },
+    {
+     "token": "add",
+     "t": 0.729
+    },
+    {
+     "token": "another",
+     "t": 0.907
+    },
+    {
+     "token": "file,",
+     "t": 1.205
+    },
+    {
+     "token": "choose",
+     "t": 1.645
+    },
+    {
+     "token": "Add",
+     "t": 1.967
+    },
+    {
+     "token": "step,",
+     "t": 2.074
+    },
+    {
+     "token": "then",
+     "t": 2.419
+    },
+    {
+     "token": "Load",
+     "t": 2.598
+    },
+    {
+     "token": "a",
+     "t": 2.776
+    },
+    {
+     "token": "file.",
+     "t": 2.824
+    },
+    {
+     "token": "Pick",
+     "t": 3.56
+    },
+    {
+     "token": "a",
+     "t": 3.786
+    },
+    {
+     "token": "file",
+     "t": 3.845
+    },
+    {
+     "token": "from",
+     "t": 4.155
+    },
+    {
+     "token": "this",
+     "t": 4.309
+    },
+    {
+     "token": "browser,",
+     "t": 4.452
+    },
+    {
+     "token": "or",
+     "t": 5.048
+    },
+    {
+     "token": "upload",
+     "t": 5.309
+    },
+    {
+     "token": "one",
+     "t": 5.667
+    },
+    {
+     "token": "from",
+     "t": 5.857
+    },
+    {
+     "token": "your",
+     "t": 6.036
+    },
+    {
+     "token": "computer.",
+     "t": 6.155
+    },
+    {
+     "token": "CSV,",
+     "t": 6.952
+    },
+    {
+     "token": "Excel,",
+     "t": 7.702
+    },
+    {
+     "token": "JSON,",
+     "t": 8.286
+    },
+    {
+     "token": "and",
+     "t": 8.917
+    },
+    {
+     "token": "text",
+     "t": 9.012
+    },
+    {
+     "token": "files",
+     "t": 9.333
+    },
+    {
+     "token": "all",
+     "t": 9.75
+    },
+    {
+     "token": "work.",
+     "t": 9.929
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 4,
+   "id": "join",
+   "title": "Join two tables",
+   "lead": 0.45,
+   "voice_duration": 12.048,
+   "duration": 13.198,
+   "start": 33.134,
+   "end": 46.332,
+   "cues": [
+    {
+     "text": "Next, join orders to regions.",
+     "start": 0.49,
+     "end": 2.69
+    },
+    {
+     "text": "Both tables share the region column.",
+     "start": 2.69,
+     "end": 4.666
+    },
+    {
+     "text": "PyMorph matches rows on region and adds the manager and target to every order.",
+     "start": 4.666,
+     "end": 9.345
+    },
+    {
+     "text": "The preview now shows forty rows and nine columns.",
+     "start": 9.345,
+     "end": 12.748
+    }
+   ],
+   "words": [
+    {
+     "token": "Next,",
+     "t": 0.55
+    },
+    {
+     "token": "join",
+     "t": 1.098
+    },
+    {
+     "token": "orders",
+     "t": 1.49
+    },
+    {
+     "token": "to",
+     "t": 1.788
+    },
+    {
+     "token": "regions.",
+     "t": 1.883
+    },
+    {
+     "token": "Both",
+     "t": 2.75
+    },
+    {
+     "token": "tables",
+     "t": 3.024
+    },
+    {
+     "token": "share",
+     "t": 3.393
+    },
+    {
+     "token": "the",
+     "t": 3.631
+    },
+    {
+     "token": "region",
+     "t": 3.726
+    },
+    {
+     "token": "column.",
+     "t": 4.012
+    },
+    {
+     "token": "PyMorph",
+     "t": 4.726
+    },
+    {
+     "token": "matches",
+     "t": 5.345
+    },
+    {
+     "token": "rows",
+     "t": 5.786
+    },
+    {
+     "token": "on",
+     "t": 6.095
+    },
+    {
+     "token": "region",
+     "t": 6.309
+    },
+    {
+     "token": "and",
+     "t": 6.774
+    },
+    {
+     "token": "adds",
+     "t": 6.941
+    },
+    {
+     "token": "the",
+     "t": 7.155
+    },
+    {
+     "token": "manager",
+     "t": 7.238
+    },
+    {
+     "token": "and",
+     "t": 7.809
+    },
+    {
+     "token": "target",
+     "t": 7.917
+    },
+    {
+     "token": "to",
+     "t": 8.321
+    },
+    {
+     "token": "every",
+     "t": 8.429
+    },
+    {
+     "token": "order.",
+     "t": 8.726
+    },
+    {
+     "token": "The",
+     "t": 9.405
+    },
+    {
+     "token": "preview",
+     "t": 9.583
+    },
+    {
+     "token": "now",
+     "t": 9.976
+    },
+    {
+     "token": "shows",
+     "t": 10.143
+    },
+    {
+     "token": "forty",
+     "t": 10.524
+    },
+    {
+     "token": "rows",
+     "t": 10.893
+    },
+    {
+     "token": "and",
+     "t": 11.286
+    },
+    {
+     "token": "nine",
+     "t": 11.381
+    },
+    {
+     "token": "columns.",
+     "t": 11.643
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 5,
+   "id": "filter",
+   "title": "Filter rows",
+   "lead": 0.45,
+   "voice_duration": 8.448,
+   "duration": 9.598,
+   "start": 46.332,
+   "end": 55.93,
+   "cues": [
+    {
+     "text": "Now keep only the paid orders.",
+     "start": 0.49,
+     "end": 2.333
+    },
+    {
+     "text": "In the filter step, choose the status column and set it to equal Paid.",
+     "start": 2.333,
+     "end": 6.035
+    },
+    {
+     "text": "The preview drops from forty rows to twenty four.",
+     "start": 6.035,
+     "end": 9.148
+    }
+   ],
+   "words": [
+    {
+     "token": "Now",
+     "t": 0.55
+    },
+    {
+     "token": "keep",
+     "t": 0.812
+    },
+    {
+     "token": "only",
+     "t": 1.05
+    },
+    {
+     "token": "the",
+     "t": 1.252
+    },
+    {
+     "token": "paid",
+     "t": 1.336
+    },
+    {
+     "token": "orders.",
+     "t": 1.633
+    },
+    {
+     "token": "In",
+     "t": 2.393
+    },
+    {
+     "token": "the",
+     "t": 2.571
+    },
+    {
+     "token": "filter",
+     "t": 2.655
+    },
+    {
+     "token": "step,",
+     "t": 2.964
+    },
+    {
+     "token": "choose",
+     "t": 3.369
+    },
+    {
+     "token": "the",
+     "t": 3.691
+    },
+    {
+     "token": "status",
+     "t": 3.798
+    },
+    {
+     "token": "column",
+     "t": 4.202
+    },
+    {
+     "token": "and",
+     "t": 4.619
+    },
+    {
+     "token": "set",
+     "t": 4.738
+    },
+    {
+     "token": "it",
+     "t": 4.976
+    },
+    {
+     "token": "to",
+     "t": 5.059
+    },
+    {
+     "token": "equal",
+     "t": 5.155
+    },
+    {
+     "token": "Paid.",
+     "t": 5.452
+    },
+    {
+     "token": "The",
+     "t": 6.095
+    },
+    {
+     "token": "preview",
+     "t": 6.262
+    },
+    {
+     "token": "drops",
+     "t": 6.643
+    },
+    {
+     "token": "from",
+     "t": 6.988
+    },
+    {
+     "token": "forty",
+     "t": 7.143
+    },
+    {
+     "token": "rows",
+     "t": 7.476
+    },
+    {
+     "token": "to",
+     "t": 7.798
+    },
+    {
+     "token": "twenty",
+     "t": 7.905
+    },
+    {
+     "token": "four.",
+     "t": 8.202
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 6,
+   "id": "derive",
+   "title": "Add a calculated column",
+   "lead": 0.45,
+   "voice_duration": 9.384,
+   "duration": 10.534,
+   "start": 55.93,
+   "end": 66.464,
+   "cues": [
+    {
+     "text": "Next, calculate revenue.",
+     "start": 0.49,
+     "end": 2.166
+    },
+    {
+     "text": "This step multiplies units by unit price and rounds the result to two decimals.",
+     "start": 2.166,
+     "end": 6.916
+    },
+    {
+     "text": "The new revenue column appears at the end of the table.",
+     "start": 6.916,
+     "end": 10.084
+    }
+   ],
+   "words": [
+    {
+     "token": "Next,",
+     "t": 0.55
+    },
+    {
+     "token": "calculate",
+     "t": 1.002
+    },
+    {
+     "token": "revenue.",
+     "t": 1.514
+    },
+    {
+     "token": "This",
+     "t": 2.226
+    },
+    {
+     "token": "step",
+     "t": 2.464
+    },
+    {
+     "token": "multiplies",
+     "t": 2.714
+    },
+    {
+     "token": "units",
+     "t": 3.393
+    },
+    {
+     "token": "by",
+     "t": 3.774
+    },
+    {
+     "token": "unit",
+     "t": 3.893
+    },
+    {
+     "token": "price",
+     "t": 4.286
+    },
+    {
+     "token": "and",
+     "t": 4.655
+    },
+    {
+     "token": "rounds",
+     "t": 4.905
+    },
+    {
+     "token": "the",
+     "t": 5.202
+    },
+    {
+     "token": "result",
+     "t": 5.309
+    },
+    {
+     "token": "to",
+     "t": 5.738
+    },
+    {
+     "token": "two",
+     "t": 5.845
+    },
+    {
+     "token": "decimals.",
+     "t": 6.071
+    },
+    {
+     "token": "The",
+     "t": 6.976
+    },
+    {
+     "token": "new",
+     "t": 7.119
+    },
+    {
+     "token": "revenue",
+     "t": 7.333
+    },
+    {
+     "token": "column",
+     "t": 7.655
+    },
+    {
+     "token": "appears",
+     "t": 8.0
+    },
+    {
+     "token": "at",
+     "t": 8.464
+    },
+    {
+     "token": "the",
+     "t": 8.571
+    },
+    {
+     "token": "end",
+     "t": 8.667
+    },
+    {
+     "token": "of",
+     "t": 8.905
+    },
+    {
+     "token": "the",
+     "t": 8.976
+    },
+    {
+     "token": "table.",
+     "t": 9.059
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 7,
+   "id": "aggregate",
+   "title": "Summarize rows",
+   "lead": 0.45,
+   "voice_duration": 12.432,
+   "duration": 13.582,
+   "start": 66.464,
+   "end": 80.046,
+   "cues": [
+    {
+     "text": "Now summarize the table.",
+     "start": 0.49,
+     "end": 2.107
+    },
+    {
+     "text": "Group rows by region and manager.",
+     "start": 2.107,
+     "end": 4.226
+    },
+    {
+     "text": "Then add up revenue and units sold,",
+     "start": 4.226,
+     "end": 6.166
+    },
+    {
+     "text": "and count the orders.",
+     "start": 6.166,
+     "end": 7.44
+    },
+    {
+     "text": "Only four rows remain.",
+     "start": 7.44,
+     "end": 9.0
+    },
+    {
+     "text": "West has the highest revenue, at two thousand nine hundred fifty one.",
+     "start": 9.0,
+     "end": 13.132
+    }
+   ],
+   "words": [
+    {
+     "token": "Now",
+     "t": 0.55
+    },
+    {
+     "token": "summarize",
+     "t": 0.812
+    },
+    {
+     "token": "the",
+     "t": 1.324
+    },
+    {
+     "token": "table.",
+     "t": 1.419
+    },
+    {
+     "token": "Group",
+     "t": 2.167
+    },
+    {
+     "token": "rows",
+     "t": 2.464
+    },
+    {
+     "token": "by",
+     "t": 2.738
+    },
+    {
+     "token": "region",
+     "t": 2.893
+    },
+    {
+     "token": "and",
+     "t": 3.357
+    },
+    {
+     "token": "manager.",
+     "t": 3.476
+    },
+    {
+     "token": "Then",
+     "t": 4.286
+    },
+    {
+     "token": "add",
+     "t": 4.548
+    },
+    {
+     "token": "up",
+     "t": 4.726
+    },
+    {
+     "token": "revenue",
+     "t": 4.845
+    },
+    {
+     "token": "and",
+     "t": 5.262
+    },
+    {
+     "token": "units",
+     "t": 5.452
+    },
+    {
+     "token": "sold,",
+     "t": 5.774
+    },
+    {
+     "token": "and",
+     "t": 6.226
+    },
+    {
+     "token": "count",
+     "t": 6.381
+    },
+    {
+     "token": "the",
+     "t": 6.619
+    },
+    {
+     "token": "orders.",
+     "t": 6.702
+    },
+    {
+     "token": "Only",
+     "t": 7.5
+    },
+    {
+     "token": "four",
+     "t": 7.821
+    },
+    {
+     "token": "rows",
+     "t": 8.119
+    },
+    {
+     "token": "remain.",
+     "t": 8.357
+    },
+    {
+     "token": "West",
+     "t": 9.059
+    },
+    {
+     "token": "has",
+     "t": 9.357
+    },
+    {
+     "token": "the",
+     "t": 9.512
+    },
+    {
+     "token": "highest",
+     "t": 9.607
+    },
+    {
+     "token": "revenue,",
+     "t": 10.024
+    },
+    {
+     "token": "at",
+     "t": 10.5
+    },
+    {
+     "token": "two",
+     "t": 10.655
+    },
+    {
+     "token": "thousand",
+     "t": 10.869
+    },
+    {
+     "token": "nine",
+     "t": 11.321
+    },
+    {
+     "token": "hundred",
+     "t": 11.548
+    },
+    {
+     "token": "fifty",
+     "t": 11.905
+    },
+    {
+     "token": "one.",
+     "t": 12.226
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 8,
+   "id": "sort",
+   "title": "Sort rows",
+   "lead": 0.45,
+   "voice_duration": 9.0,
+   "duration": 10.15,
+   "start": 80.046,
+   "end": 90.196,
+   "cues": [
+    {
+     "text": "Sort the summary by revenue, from highest to lowest.",
+     "start": 0.49,
+     "end": 3.321
+    },
+    {
+     "text": "West comes first, then East, South,",
+     "start": 3.321,
+     "end": 5.381
+    },
+    {
+     "text": "and North.",
+     "start": 5.381,
+     "end": 6.19
+    },
+    {
+     "text": "The workflow now runs from raw files to a clean summary.",
+     "start": 6.19,
+     "end": 9.7
+    }
+   ],
+   "words": [
+    {
+     "token": "Sort",
+     "t": 0.55
+    },
+    {
+     "token": "the",
+     "t": 0.895
+    },
+    {
+     "token": "summary",
+     "t": 0.99
+    },
+    {
+     "token": "by",
+     "t": 1.359
+    },
+    {
+     "token": "revenue,",
+     "t": 1.538
+    },
+    {
+     "token": "from",
+     "t": 2.002
+    },
+    {
+     "token": "highest",
+     "t": 2.157
+    },
+    {
+     "token": "to",
+     "t": 2.526
+    },
+    {
+     "token": "lowest.",
+     "t": 2.621
+    },
+    {
+     "token": "West",
+     "t": 3.381
+    },
+    {
+     "token": "comes",
+     "t": 3.702
+    },
+    {
+     "token": "first,",
+     "t": 3.929
+    },
+    {
+     "token": "then",
+     "t": 4.381
+    },
+    {
+     "token": "East,",
+     "t": 4.571
+    },
+    {
+     "token": "South,",
+     "t": 4.976
+    },
+    {
+     "token": "and",
+     "t": 5.441
+    },
+    {
+     "token": "North.",
+     "t": 5.559
+    },
+    {
+     "token": "The",
+     "t": 6.25
+    },
+    {
+     "token": "workflow",
+     "t": 6.429
+    },
+    {
+     "token": "now",
+     "t": 6.809
+    },
+    {
+     "token": "runs",
+     "t": 7.071
+    },
+    {
+     "token": "from",
+     "t": 7.345
+    },
+    {
+     "token": "raw",
+     "t": 7.548
+    },
+    {
+     "token": "files",
+     "t": 7.738
+    },
+    {
+     "token": "to",
+     "t": 8.202
+    },
+    {
+     "token": "a",
+     "t": 8.321
+    },
+    {
+     "token": "clean",
+     "t": 8.393
+    },
+    {
+     "token": "summary.",
+     "t": 8.679
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 9,
+   "id": "run",
+   "title": "Run and export",
+   "lead": 0.45,
+   "voice_duration": 11.136,
+   "duration": 12.386,
+   "start": 90.196,
+   "end": 102.582,
+   "cues": [
+    {
+     "text": "The last step is Export.",
+     "start": 0.49,
+     "end": 2.297
+    },
+    {
+     "text": "Choose a path and a format.",
+     "start": 2.297,
+     "end": 3.892
+    },
+    {
+     "text": "Press Run to run every step and write the file.",
+     "start": 3.892,
+     "end": 6.678
+    },
+    {
+     "text": "Previews never change your files.",
+     "start": 6.678,
+     "end": 8.714
+    },
+    {
+     "text": "This run wrote the summary as a CSV file.",
+     "start": 8.714,
+     "end": 11.836
+    }
+   ],
+   "words": [
+    {
+     "token": "The",
+     "t": 0.55
+    },
+    {
+     "token": "last",
+     "t": 0.717
+    },
+    {
+     "token": "step",
+     "t": 1.062
+    },
+    {
+     "token": "is",
+     "t": 1.371
+    },
+    {
+     "token": "Export.",
+     "t": 1.538
+    },
+    {
+     "token": "Choose",
+     "t": 2.357
+    },
+    {
+     "token": "a",
+     "t": 2.655
+    },
+    {
+     "token": "path",
+     "t": 2.726
+    },
+    {
+     "token": "and",
+     "t": 3.036
+    },
+    {
+     "token": "a",
+     "t": 3.131
+    },
+    {
+     "token": "format.",
+     "t": 3.191
+    },
+    {
+     "token": "Press",
+     "t": 3.952
+    },
+    {
+     "token": "Run",
+     "t": 4.274
+    },
+    {
+     "token": "to",
+     "t": 4.476
+    },
+    {
+     "token": "run",
+     "t": 4.619
+    },
+    {
+     "token": "every",
+     "t": 4.941
+    },
+    {
+     "token": "step",
+     "t": 5.179
+    },
+    {
+     "token": "and",
+     "t": 5.571
+    },
+    {
+     "token": "write",
+     "t": 5.714
+    },
+    {
+     "token": "the",
+     "t": 5.905
+    },
+    {
+     "token": "file.",
+     "t": 5.988
+    },
+    {
+     "token": "Previews",
+     "t": 6.738
+    },
+    {
+     "token": "never",
+     "t": 7.25
+    },
+    {
+     "token": "change",
+     "t": 7.512
+    },
+    {
+     "token": "your",
+     "t": 7.809
+    },
+    {
+     "token": "files.",
+     "t": 7.917
+    },
+    {
+     "token": "This",
+     "t": 8.774
+    },
+    {
+     "token": "run",
+     "t": 9.059
+    },
+    {
+     "token": "wrote",
+     "t": 9.298
+    },
+    {
+     "token": "the",
+     "t": 9.512
+    },
+    {
+     "token": "summary",
+     "t": 9.607
+    },
+    {
+     "token": "as",
+     "t": 10.119
+    },
+    {
+     "token": "a",
+     "t": 10.262
+    },
+    {
+     "token": "CSV",
+     "t": 10.309
+    },
+    {
+     "token": "file.",
+     "t": 10.798
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 10,
+   "id": "more",
+   "title": "More prepare steps",
+   "lead": 0.45,
+   "voice_duration": 9.0,
+   "duration": 10.15,
+   "start": 102.582,
+   "end": 112.732,
+   "cues": [
+    {
+     "text": "PyMorph has more prepare steps.",
+     "start": 0.49,
+     "end": 2.583
+    },
+    {
+     "text": "Choose columns, rename columns,",
+     "start": 2.583,
+     "end": 4.392
+    },
+    {
+     "text": "append rows, or remove duplicate rows.",
+     "start": 4.392,
+     "end": 6.976
+    },
+    {
+     "text": "Each new step shows its result at once.",
+     "start": 6.976,
+     "end": 9.7
+    }
+   ],
+   "words": [
+    {
+     "token": "PyMorph",
+     "t": 0.55
+    },
+    {
+     "token": "has",
+     "t": 1.157
+    },
+    {
+     "token": "more",
+     "t": 1.324
+    },
+    {
+     "token": "prepare",
+     "t": 1.562
+    },
+    {
+     "token": "steps.",
+     "t": 1.895
+    },
+    {
+     "token": "Choose",
+     "t": 2.643
+    },
+    {
+     "token": "columns,",
+     "t": 3.024
+    },
+    {
+     "token": "rename",
+     "t": 3.536
+    },
+    {
+     "token": "columns,",
+     "t": 3.857
+    },
+    {
+     "token": "append",
+     "t": 4.452
+    },
+    {
+     "token": "rows,",
+     "t": 4.786
+    },
+    {
+     "token": "or",
+     "t": 5.25
+    },
+    {
+     "token": "remove",
+     "t": 5.5
+    },
+    {
+     "token": "duplicate",
+     "t": 5.857
+    },
+    {
+     "token": "rows.",
+     "t": 6.286
+    },
+    {
+     "token": "Each",
+     "t": 7.036
+    },
+    {
+     "token": "new",
+     "t": 7.333
+    },
+    {
+     "token": "step",
+     "t": 7.488
+    },
+    {
+     "token": "shows",
+     "t": 7.798
+    },
+    {
+     "token": "its",
+     "t": 8.071
+    },
+    {
+     "token": "result",
+     "t": 8.238
+    },
+    {
+     "token": "at",
+     "t": 8.643
+    },
+    {
+     "token": "once.",
+     "t": 8.738
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 11,
+   "id": "save",
+   "title": "Save the workflow",
+   "lead": 0.45,
+   "voice_duration": 9.672,
+   "duration": 10.822,
+   "start": 112.732,
+   "end": 123.554,
+   "cues": [
+    {
+     "text": "Save the workflow as a PyMorph project file.",
+     "start": 0.49,
+     "end": 3.5
+    },
+    {
+     "text": "Open it later to run it again,",
+     "start": 3.5,
+     "end": 5.023
+    },
+    {
+     "text": "or to change any step.",
+     "start": 5.023,
+     "end": 6.44
+    },
+    {
+     "text": "The project stores the steps and settings,",
+     "start": 6.44,
+     "end": 8.523
+    },
+    {
+     "text": "but not the data itself.",
+     "start": 8.523,
+     "end": 10.372
+    }
+   ],
+   "words": [
+    {
+     "token": "Save",
+     "t": 0.55
+    },
+    {
+     "token": "the",
+     "t": 0.919
+    },
+    {
+     "token": "workflow",
+     "t": 1.026
+    },
+    {
+     "token": "as",
+     "t": 1.538
+    },
+    {
+     "token": "a",
+     "t": 1.693
+    },
+    {
+     "token": "PyMorph",
+     "t": 1.752
+    },
+    {
+     "token": "project",
+     "t": 2.36
+    },
+    {
+     "token": "file.",
+     "t": 2.824
+    },
+    {
+     "token": "Open",
+     "t": 3.56
+    },
+    {
+     "token": "it",
+     "t": 3.857
+    },
+    {
+     "token": "later",
+     "t": 3.964
+    },
+    {
+     "token": "to",
+     "t": 4.238
+    },
+    {
+     "token": "run",
+     "t": 4.369
+    },
+    {
+     "token": "it",
+     "t": 4.548
+    },
+    {
+     "token": "again,",
+     "t": 4.643
+    },
+    {
+     "token": "or",
+     "t": 5.083
+    },
+    {
+     "token": "to",
+     "t": 5.226
+    },
+    {
+     "token": "change",
+     "t": 5.321
+    },
+    {
+     "token": "any",
+     "t": 5.691
+    },
+    {
+     "token": "step.",
+     "t": 5.845
+    },
+    {
+     "token": "The",
+     "t": 6.5
+    },
+    {
+     "token": "project",
+     "t": 6.679
+    },
+    {
+     "token": "stores",
+     "t": 7.131
+    },
+    {
+     "token": "the",
+     "t": 7.524
+    },
+    {
+     "token": "steps",
+     "t": 7.619
+    },
+    {
+     "token": "and",
+     "t": 8.024
+    },
+    {
+     "token": "settings,",
+     "t": 8.131
+    },
+    {
+     "token": "but",
+     "t": 8.583
+    },
+    {
+     "token": "not",
+     "t": 8.75
+    },
+    {
+     "token": "the",
+     "t": 8.941
+    },
+    {
+     "token": "data",
+     "t": 9.036
+    },
+    {
+     "token": "itself.",
+     "t": 9.333
+    }
+   ],
+   "unmatched": 0
+  },
+  {
+   "index": 12,
+   "id": "outro",
+   "title": "Recap",
+   "lead": 0.5,
+   "voice_duration": 9.816,
+   "duration": 12.916,
+   "start": 123.554,
+   "end": 136.47,
+   "cues": [
+    {
+     "text": "That is the core flow: connect,",
+     "start": 0.54,
+     "end": 2.349
+    },
+    {
+     "text": "join, filter, add a column, summarize,",
+     "start": 2.349,
+     "end": 5.183
+    },
+    {
+     "text": "sort, and export.",
+     "start": 5.183,
+     "end": 6.657
+    },
+    {
+     "text": "Open the Regional Sales Report example and try each step yourself.",
+     "start": 6.657,
+     "end": 10.566
+    }
+   ],
+   "words": [
+    {
+     "token": "That",
+     "t": 0.6
+    },
+    {
+     "token": "is",
+     "t": 0.79
+    },
+    {
+     "token": "the",
+     "t": 0.874
+    },
+    {
+     "token": "core",
+     "t": 0.969
+    },
+    {
+     "token": "flow:",
+     "t": 1.195
+    },
+    {
+     "token": "connect,",
+     "t": 1.683
+    },
+    {
+     "token": "join,",
+     "t": 2.409
+    },
+    {
+     "token": "filter,",
+     "t": 3.1
+    },
+    {
+     "token": "add",
+     "t": 3.814
+    },
+    {
+     "token": "a",
+     "t": 3.898
+    },
+    {
+     "token": "column,",
+     "t": 3.957
+    },
+    {
+     "token": "summarize,",
+     "t": 4.564
+    },
+    {
+     "token": "sort,",
+     "t": 5.243
+    },
+    {
+     "token": "and",
+     "t": 5.814
+    },
+    {
+     "token": "export.",
+     "t": 5.933
+    },
+    {
+     "token": "Open",
+     "t": 6.717
+    },
+    {
+     "token": "the",
+     "t": 7.038
+    },
+    {
+     "token": "Regional",
+     "t": 7.133
+    },
+    {
+     "token": "Sales",
+     "t": 7.514
+    },
+    {
+     "token": "Report",
+     "t": 7.895
+    },
+    {
+     "token": "example",
+     "t": 8.241
+    },
+    {
+     "token": "and",
+     "t": 8.824
+    },
+    {
+     "token": "try",
+     "t": 8.883
+    },
+    {
+     "token": "each",
+     "t": 9.145
+    },
+    {
+     "token": "step",
+     "t": 9.3
+    },
+    {
+     "token": "yourself.",
+     "t": 9.514
+    }
+   ],
+   "unmatched": 0
+  }
+ ]
+}

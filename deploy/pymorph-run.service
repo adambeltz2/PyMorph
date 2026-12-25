@@ -1,0 +1,12 @@
+[Unit]
+Description=Run a PyMorph Studio project
+After=network.target
+
+[Service]
+Type=oneshot
+# Change these paths to your project folder and project file.
+WorkingDirectory=/home/you/projects/sales
+# Use the full path to the pymorph command in your virtual environment.
+ExecStart=/opt/pymorph-studio/.venv/bin/pymorph run /home/you/projects/sales/sales.pymorph
+# Optional: load secrets for this project.
+# EnvironmentFile=-/home/you/projects/sales/.env

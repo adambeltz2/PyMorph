@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "name": "Tutorial 05 - Files, Formats, and SQLite",
+  "description": "Combine XML, JSON, and SQLite sources, join and reshape them, then export Excel, JSON, and TSV files and write a SQLite table. Press Run to write the exports and replace the table in data/tutorial_output.sqlite. Full instructions: open tutorial/Tutorial-Projects.md in the Tutorials guide.",
+  "connections": [
+    {
+      "id": "conn_tutorial_sqlite",
+      "name": "Tutorial SQLite (read)",
+      "kind": "sqlite",
+      "path": "data/tutorial.sqlite"
+    },
+    {
+      "id": "conn_tutorial_out",
+      "name": "Tutorial SQLite (write)",
+      "kind": "sqlite",
+      "path": "data/tutorial_output.sqlite"
+    }
+  ],
+  "steps": [
+    {
+      "id": "t05_region_xml",
+      "type": "source",
+      "name": "Load regions.xml",
+      "config": {
+        "path": "data/regions.xml",
+        "format": "xml",
+        "delimiter": ",",
+        "encoding": "",
+        "sheet": "",
+        "record_path": "",
+        "row_path": "regions/region",
+        "flatten": false,
+        "columns": "",
+        "limit": "",
+        "incremental_column": "",
+        "incremental_initial": ""
+      }
+    },
+    {
+      "id": "t05_credit_db",
+      "type": "database",
+      "name": "Load credit limits (SQLite)",
+      "config": {
+        "connection": "conn_tutorial_sqlite",
+        "mode": "table",
+        "schema": "",
+        "table": "credit_limits",
+        "query": ""
+      }
+    },
+    {
+      "id": "t05_customers_json",
+      "type": "source",
+      "name": "Load customers.json",
+      "config": {
+        "path": "data/customers.json",
+        "format": "json",
+        "delimiter": ",",
+        "encoding": "",
+        "sheet": "",
+        "record_path": "customers",
+        "row_path": "",
+        "flatten": true,
+        "columns": "",
+        "limit": "",
+        "incremental_column": "",
+        "incremental_initial": ""
+      }
+    },
+    {
+      "id": "t05_join_region",
+      "type": "join",
+      "name": "Join customer region manager",
+      "config": {
+        "right_step": "t05_region_xml",
+        "how": "left",
+        "left_on": [
+          "region.code"
+        ],
+        "right_on": [
+          "code"
+        ],
+        "suffix": "_regions"
+      }
+    },
+    {
+      "id": "t05_join_credit",
+      "type": "join",
+      "name": "Join credit limits",
+      "config": {
+        "right_step": "t05_credit_db",
+        "how": "left",
+        "left_on": [
+          "customer_id"
+        ],
+        "right_on": [
+          "customer_id"
+        ],
+        "suffix": "_limits"
+      }
+    },
+    {
+      "id": "t05_derive",
+      "type": "derive",
+      "name": "Credit limit in thousands",
+      "config": {
+        "column": "credit_limit_k",
+        "expression": "round([credit_limit] / 1000, 1)",
+        "type": "number"
+      }
+    },
+    {
+      "id": "t05_rename",
+      "type": "rename",
+      "name": "Rename region column",
+      "config": {
+        "renames": [
+          {
+            "from": "region.code",
+            "to": "region"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t05_select",
+      "type": "select",
+      "name": "Choose report columns",
+      "config": {
+        "columns": [
+          "customer_id",
+          "name",
+          "region",
+          "manager",
+          "tier",
+          "credit_limit",
+          "credit_limit_k"
+        ]
+      }
+    },
+    {
+      "id": "t05_check",
+      "type": "check",
+      "name": "Check customer report",
+      "config": {
+        "checks": [
+          {
+            "type": "row_count",
+            "op": "eq",
+            "value": 6
+          },
+          {
+            "type": "no_empty",
+            "column": "name"
+          },
+          {
+            "type": "no_empty",
+            "column": "manager"
+          },
+          {
+            "type": "unique",
+            "columns": [
+              "customer_id"
+            ]
+          },
+          {
+            "type": "allowed",
+            "column": "region",
+            "values": "North, South, East, West"
+          },
+          {
+            "type": "allowed",
+            "column": "tier",
+            "values": "Gold, Standard"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t05_export_xlsx",
+      "type": "export",
+      "name": "Export 05_customers.xlsx",
+      "config": {
+        "path": "exports/05_customers.xlsx",
+        "format": "xlsx",
+        "delimiter": ",",
+        "auto_export": true
+      }
+    },
+    {
+      "id": "t05_export_json",
+      "type": "export",
+      "name": "Export 05_customers.json",
+      "config": {
+        "path": "exports/05_customers.json",
+        "format": "json",
+        "delimiter": ",",
+        "auto_export": true
+      }
+    },
+    {
+      "id": "t05_export_tsv",
+      "type": "export",
+      "name": "Export 05_customers.tsv",
+      "config": {
+        "path": "exports/05_customers.tsv",
+        "format": "tsv",
+        "delimiter": "\t",
+        "auto_export": true
+      }
+    },
+    {
+      "id": "t05_db_export",
+      "type": "db_export",
+      "name": "Save customer_report table",
+      "config": {
+        "connection": "conn_tutorial_out",
+        "mode": "replace",
+        "schema": "",
+        "table": "customer_report",
+        "skip_existing": false,
+        "key_columns": []
+      }
+    }
+  ]
+}

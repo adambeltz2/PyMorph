@@ -1,0 +1,18 @@
+update_id,updated_at,order_id,region,product,status,units,unit_price
+U-01,2026-03-01,ORD-3001,North,Atlas Desk Lamp,Paid,1,48
+U-02,2026-03-02,ORD-3002,North,Nook Storage Cabinet,Paid,2,156
+U-03,2026-03-01,ORD-3003,South,Lumen Monitor Arm,Paid,1,74
+U-04,2026-03-02,ORD-3004,South,Orbit Keyboard,Paid,1,89
+U-05,2026-03-03,ORD-3005,East,Drift Office Chair,Paid,1,219.5
+U-06,2026-03-04,ORD-3006,East,Atlas Desk Lamp,Paid,2,48
+U-07,2026-03-04,ORD-3007,West,Atlas Desk Lamp,Paid,3,48
+U-08,2026-03-05,ORD-3008,West,Cedar Standing Desk,Paid,1,389
+U-09,2026-03-08,ORD-3001,North,Atlas Desk Lamp,Paid,3,48
+U-10,2026-03-09,ORD-3009,North,Cedar Standing Desk,Paid,2,389
+U-11,2026-03-10,ORD-3010,South,Drift Office Chair,Paid,1,219.5
+U-12,2026-03-11,ORD-3011,South,Orbit Keyboard,Paid,4,89
+U-13,2026-03-12,ORD-3012,East,Nook Storage Cabinet,Paid,2,156
+U-14,2026-03-12,ORD-3005,East,Lumen Monitor Arm,Paid,5,74
+U-15,2026-03-13,ORD-3013,West,Cedar Standing Desk,Paid,1,389
+U-16,2026-03-13,ORD-3014,West,Drift Office Chair,Paid,2,219.5
+U-17,2026-03-15,ORD-3009,North,Cedar Standing Desk,Paid,4,389

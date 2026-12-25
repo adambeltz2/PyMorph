@@ -1,0 +1,17 @@
+[Unit]
+Description=PyMorph Studio web app
+After=network.target
+
+[Service]
+Type=simple
+# Change this folder to the copy of the PyMorph Studio project.
+WorkingDirectory=/opt/pymorph-studio
+# Start the server without opening a browser. Keep the address on this computer.
+ExecStart=/opt/pymorph-studio/.venv/bin/pymorph --host 127.0.0.1 --port 3000 --no-browser
+Restart=on-failure
+RestartSec=5
+# Optional: keep runtime data and history somewhere else.
+# Environment=PYMORPH_DATA_DIR=/var/lib/pymorph
+
+[Install]
+WantedBy=multi-user.target

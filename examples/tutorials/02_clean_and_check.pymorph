@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "name": "Tutorial 02 - Clean, Shape, and Check",
+  "description": "Load an Excel workbook, split a packed product label into parts, merge columns, rename them, format dates, remove duplicate orders, keep the top 2 orders per region, and stop the workflow with gap checks when the data is wrong. Full instructions: open tutorial/Tutorial-Projects.md in the Tutorials guide.",
+  "steps": [
+    {
+      "id": "t02_source",
+      "type": "source",
+      "name": "Load messy_orders.xlsx",
+      "config": {
+        "path": "data/messy_orders.xlsx",
+        "format": "xlsx",
+        "delimiter": ",",
+        "encoding": "",
+        "sheet": "Orders",
+        "record_path": "",
+        "row_path": "",
+        "flatten": false,
+        "columns": "",
+        "limit": "",
+        "incremental_column": "",
+        "incremental_initial": ""
+      }
+    },
+    {
+      "id": "t02_split",
+      "type": "split",
+      "name": "Split product label",
+      "config": {
+        "column": "product",
+        "delimiter": "|",
+        "keep_original": false,
+        "trim": true
+      }
+    },
+    {
+      "id": "t02_merge",
+      "type": "merge",
+      "name": "Merge product name",
+      "config": {
+        "columns": [
+          "product_2",
+          "product_3"
+        ],
+        "separator": " ",
+        "target": "product_name",
+        "keep_original": false
+      }
+    },
+    {
+      "id": "t02_rename",
+      "type": "rename",
+      "name": "Rename category and product",
+      "config": {
+        "renames": [
+          {
+            "from": "product_1",
+            "to": "category"
+          },
+          {
+            "from": "product_name",
+            "to": "product"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t02_date",
+      "type": "date",
+      "name": "Format order_date",
+      "config": {
+        "column": "order_date",
+        "input_format": "",
+        "output_format": "dd/MM/yyyy",
+        "target": ""
+      }
+    },
+    {
+      "id": "t02_revenue",
+      "type": "derive",
+      "name": "Calculate revenue",
+      "config": {
+        "column": "revenue",
+        "expression": "round([units] * [unit_price], 2)",
+        "type": "number"
+      }
+    },
+    {
+      "id": "t02_dedupe",
+      "type": "dedupe",
+      "name": "Remove duplicate orders",
+      "config": {
+        "keep": "last",
+        "subset": [
+          "order_id"
+        ]
+      }
+    },
+    {
+      "id": "t02_top",
+      "type": "top_n",
+      "name": "Top 2 orders per region",
+      "config": {
+        "count": 2,
+        "column": "revenue",
+        "direction": "desc",
+        "group_by": [
+          "region"
+        ]
+      }
+    },
+    {
+      "id": "t02_check",
+      "type": "check",
+      "name": "Check top orders",
+      "config": {
+        "checks": [
+          {
+            "type": "row_count",
+            "op": "gte",
+            "value": 8
+          },
+          {
+            "type": "no_empty",
+            "column": "order_id"
+          },
+          {
+            "type": "unique",
+            "columns": [
+              "order_id"
+            ]
+          },
+          {
+            "type": "allowed",
+            "column": "region",
+            "values": "North, South, East, West"
+          },
+          {
+            "type": "allowed",
+            "column": "status",
+            "values": "Paid, Refunded, Pending, Cancelled"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t02_export",
+      "type": "export",
+      "name": "Export 02_top_orders.csv",
+      "config": {
+        "path": "exports/02_top_orders.csv",
+        "format": "csv",
+        "delimiter": ",",
+        "auto_export": true
+      }
+    }
+  ]
+}

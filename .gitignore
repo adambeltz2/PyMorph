@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Runtime data
+uploads/
+screenshots/
+examples/exports/*.csv
+examples/tutorials/exports/
+*.pymorph.bak
+.pymorph_backups/
+.pytest_cache/
+
+# Local secrets
+.env
+**/.env
+
+# Tutorial build intermediates (the finished tutorial is in tutorial/)
+tutorial_build/preview/
+tutorial_build/frames/
+tutorial_build/shots/_scratch.png
+tutorial_build/audio/narration.wav
+
+# Runtime data: run history, schedules, incremental load state
+.pymorph_data/
+**/.pymorph_state.json
+
+# Packaging build output
+build/
+dist/
+*.egg-info/

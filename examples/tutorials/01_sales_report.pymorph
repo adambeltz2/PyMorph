@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "name": "Tutorial 01 - Sales Report Basics",
+  "description": "Connect two CSV files, join orders with regions, keep paid orders, calculate revenue, summarize by region, choose and rename columns, sort, and export a CSV file. Full instructions: open tutorial/Tutorial-Projects.md in the Tutorials guide.",
+  "steps": [
+    {
+      "id": "t01_regions",
+      "type": "source",
+      "name": "Load regions.csv",
+      "config": {
+        "path": "data/regions.csv",
+        "format": "auto",
+        "delimiter": ",",
+        "encoding": "",
+        "sheet": "",
+        "record_path": "",
+        "row_path": "",
+        "flatten": false,
+        "columns": "",
+        "limit": "",
+        "incremental_column": "",
+        "incremental_initial": ""
+      }
+    },
+    {
+      "id": "t01_orders",
+      "type": "source",
+      "name": "Load orders.csv",
+      "config": {
+        "path": "data/orders.csv",
+        "format": "auto",
+        "delimiter": ",",
+        "encoding": "",
+        "sheet": "",
+        "record_path": "",
+        "row_path": "",
+        "flatten": false,
+        "columns": "",
+        "limit": "",
+        "incremental_column": "",
+        "incremental_initial": ""
+      }
+    },
+    {
+      "id": "t01_join",
+      "type": "join",
+      "name": "Join orders with regions",
+      "config": {
+        "right_step": "t01_regions",
+        "how": "left",
+        "left_on": [
+          "region"
+        ],
+        "right_on": [
+          "region"
+        ],
+        "suffix": "_regions"
+      }
+    },
+    {
+      "id": "t01_filter",
+      "type": "filter",
+      "name": "Keep paid orders",
+      "config": {
+        "match": "all",
+        "case_sensitive": false,
+        "conditions": [
+          {
+            "column": "status",
+            "op": "eq",
+            "value": "Paid"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t01_revenue",
+      "type": "derive",
+      "name": "Calculate revenue",
+      "config": {
+        "column": "revenue",
+        "expression": "round([units] * [unit_price], 2)",
+        "type": "number"
+      }
+    },
+    {
+      "id": "t01_summary",
+      "type": "aggregate",
+      "name": "Summarize by region",
+      "config": {
+        "group_by": [
+          "region",
+          "manager"
+        ],
+        "aggregations": [
+          {
+            "column": "revenue",
+            "op": "sum",
+            "as": "revenue"
+          },
+          {
+            "column": "units",
+            "op": "sum",
+            "as": "units_sold"
+          },
+          {
+            "column": "order_id",
+            "op": "count",
+            "as": "orders"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t01_select",
+      "type": "select",
+      "name": "Choose report columns",
+      "config": {
+        "columns": [
+          "region",
+          "manager",
+          "orders",
+          "units_sold",
+          "revenue"
+        ]
+      }
+    },
+    {
+      "id": "t01_rename",
+      "type": "rename",
+      "name": "Rename manager column",
+      "config": {
+        "renames": [
+          {
+            "from": "manager",
+            "to": "manager_name"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t01_sort",
+      "type": "sort",
+      "name": "Sort by revenue",
+      "config": {
+        "keys": [
+          {
+            "column": "revenue",
+            "direction": "desc"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t01_export",
+      "type": "export",
+      "name": "Export 01_region_summary.csv",
+      "config": {
+        "path": "exports/01_region_summary.csv",
+        "format": "csv",
+        "delimiter": ",",
+        "auto_export": true
+      }
+    }
+  ]
+}

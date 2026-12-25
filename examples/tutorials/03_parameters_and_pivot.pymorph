@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "name": "Tutorial 03 - Parameters and Pivot",
+  "description": "Use project parameters in a filter and in an export path, then reshape rows with Pivot columns and Unpivot columns. Press Run to enter the parameter values. Full instructions: open tutorial/Tutorial-Projects.md in the Tutorials guide.",
+  "params": [
+    {
+      "name": "region",
+      "default": "West",
+      "description": "Region to report: North, South, East, or West."
+    },
+    {
+      "name": "min_units",
+      "default": "1",
+      "description": "Keep orders with at least this many units."
+    }
+  ],
+  "steps": [
+    {
+      "id": "t03_source",
+      "type": "source",
+      "name": "Load orders.csv",
+      "config": {
+        "path": "data/orders.csv",
+        "format": "auto",
+        "delimiter": ",",
+        "encoding": "",
+        "sheet": "",
+        "record_path": "",
+        "row_path": "",
+        "flatten": false,
+        "columns": "",
+        "limit": "",
+        "incremental_column": "",
+        "incremental_initial": ""
+      }
+    },
+    {
+      "id": "t03_filter",
+      "type": "filter",
+      "name": "Filter by parameters",
+      "config": {
+        "match": "all",
+        "case_sensitive": false,
+        "conditions": [
+          {
+            "column": "region",
+            "op": "eq",
+            "value": "${region}"
+          },
+          {
+            "column": "units",
+            "op": "gte",
+            "value": "${min_units}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t03_revenue",
+      "type": "derive",
+      "name": "Calculate revenue",
+      "config": {
+        "column": "revenue",
+        "expression": "round([units] * [unit_price], 2)",
+        "type": "number"
+      }
+    },
+    {
+      "id": "t03_pivot",
+      "type": "pivot",
+      "name": "Pivot status into columns",
+      "config": {
+        "row_keys": [
+          "product"
+        ],
+        "column": "status",
+        "value_column": "revenue",
+        "agg": "sum"
+      }
+    },
+    {
+      "id": "t03_unpivot",
+      "type": "unpivot",
+      "name": "Unpivot status columns",
+      "config": {
+        "keep": [
+          "product"
+        ],
+        "value_columns": [
+          "Paid",
+          "Pending",
+          "Cancelled",
+          "Refunded"
+        ],
+        "variable_name": "status",
+        "value_name": "revenue"
+      }
+    },
+    {
+      "id": "t03_drop_empty",
+      "type": "filter",
+      "name": "Drop empty combinations",
+      "config": {
+        "match": "all",
+        "case_sensitive": false,
+        "conditions": [
+          {
+            "column": "revenue",
+            "op": "not_empty",
+            "value": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "t03_select",
+      "type": "select",
+      "name": "Choose output columns",
+      "config": {
+        "columns": [
+          "product",
+          "status",
+          "revenue"
+        ]
+      }
+    },
+    {
+      "id": "t03_sort",
+      "type": "sort",
+      "name": "Sort by revenue",
+      "config": {
+        "keys": [
+          {
+            "column": "revenue",
+            "direction": "desc"
+          },
+          {
+            "column": "product",
+            "direction": "asc"
+          },
+          {
+            "column": "status",
+            "direction": "asc"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t03_check",
+      "type": "check",
+      "name": "Check product status rows",
+      "config": {
+        "checks": [
+          {
+            "type": "row_count",
+            "op": "gte",
+            "value": 1
+          },
+          {
+            "type": "no_empty",
+            "column": "product"
+          },
+          {
+            "type": "no_empty",
+            "column": "revenue"
+          },
+          {
+            "type": "unique",
+            "columns": [
+              "product",
+              "status"
+            ]
+          },
+          {
+            "type": "allowed",
+            "column": "status",
+            "values": "Paid, Pending, Cancelled, Refunded"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t03_export",
+      "type": "export",
+      "name": "Export ${region}_product_status.csv",
+      "config": {
+        "path": "exports/${region}_product_status.csv",
+        "format": "csv",
+        "delimiter": ",",
+        "auto_export": true
+      }
+    }
+  ]
+}

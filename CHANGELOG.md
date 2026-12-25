@@ -1,0 +1,90 @@
+# Changelog
+
+All notable changes to PyMorph Studio. Versions follow the format `major.minor.patch`.
+
+## 0.4.0
+
+### Added
+
+- **Daily and weekly schedules.** Each schedule can run on an interval, at a set time every day, or on chosen weekdays at a set time. Choose a time zone (IANA name, default UTC) and see the next five run times. Daily and weekly runs move to the next wall-clock time and handle daylight saving changes. The missed-run policy still applies.
+- **More alert options.** Send schedule alerts to a JSON webhook, Slack, Teams, or email. Alerts can fire on failure, on success (optional), or both. Webhook alerts retry on network errors, HTTP 429, and HTTP 5xx with backoff and honor `Retry-After`. Email uses the `PYMORPH_SMTP_*` settings. The number of alert retries is a schedule setting.
+- **Secrets key store.** The **Secrets** screen stores secret values in the OS key store when the optional `keyring` package is installed (`python -m pip install ".[secrets]"`), or in an owner-only local file when it is not. The screen lists names and status, never values. Use `${secret:NAME}` (or `${keyring:NAME}`) in connections, API settings, headers, query values, and bodies. Plain `${NAME}` still reads the environment and `.env` files.
+- **Project `.env` editor.** The **Secrets** screen now shows and edits the `.env` file in the project folder. Click **Save .env** to write it; the next preview or run uses the new values without a restart. Values are plain text in the project folder, and the screen says so. A variable set in the app environment still wins.
+- **Project bundles.** **Project overview → Export bundle** writes a zip with the project file, its local data files, and a manifest. Secret values and `.env` files are left out. **Import bundle** checks the zip for unsafe paths and unpacked sizes, then restores the project and its files into a folder.
+- **API request controls.** Load from API and API export accept Timeout (1 to 120 seconds), Retries (0 to 5), and Retry backoff (0 to 10 seconds). Retries cover GET/POST failures on HTTP 429/500/502/503/504 and connection errors. Paginated GET loads can turn on Resume to continue from where the last successful Run stopped; progress is kept in `.pymorph_state.json` and cleared when the load finishes.
+- **S3 and SFTP export.** Export a file steps accept `s3://bucket/key` and `sftp://user@host/path` paths. Split-by-column export stays local. The same optional `boto3` and `paramiko` packages and SFTP environment variables as the load paths are used.
+- **Database upsert.** Database export has a new **Update or insert rows** mode. Set the key columns and optional update columns. Missing tables are created; existing rows are updated by key and new rows are inserted. The step report shows rows inserted plus rows updated.
+- **Fuzzy dedupe.** Remove duplicate rows can match similar text with a similarity threshold (0 to 1, default 0.85) and optional case and space normalization. Exact matching is still the default.
+- **Stronger data checks.** Check data has two new rules: **Value matches a pattern** (regular expression, full match or find, optional allow empty) and **Value exists in another step** (column, earlier step, other column, optional allow empty).
+- **Canvas tools.** Zoom in, zoom out, Fit, and Auto layout on the workflow canvas. Ctrl/Cmd/Shift-click selects several steps; the inspector shows bulk Duplicate, Turn on/Turn off, Delete, and Clear actions. Delete removes selected steps when focus is not in a field.
+- **Saved version compare.** Project overview → Backups has Compare next to Restore. It shows changed steps, fields, and settings between a backup and the current file, with secret values masked, and a Restore button.
+- **Workflow documentation export.** Project overview → Export workflow docs writes a Markdown file with the project details, parameters, connections (no secrets), steps, settings, groups, notes, and step references.
+- **Accessibility.** Dialogs trap and restore focus, icon buttons have labels, steps work from the keyboard, `:focus-visible` outlines are clear, reduced motion is respected, and a topbar **High contrast** toggle saves its choice.
+- **Plugin step.** A new step type runs a Python function from a `.py` file inside the project folder. The function receives a copy of the table and the step parameters. Files must be trusted: plugin code runs with local Python rights.
+- **Release workflow.** `.github/workflows/release.yml` builds Linux, Windows, and macOS bundles on a `v*` tag, signs them when signing secrets are set, pushes a Docker image to GHCR, and creates a GitHub release. CI adds a `live-databases` job that runs the live MySQL and SQL Server tests against service containers.
+- **More tests.** New test files cover schedule recurrence and alerts, API retries and resume, cloud export, database upsert, fuzzy dedupe, regex and reference checks, plugin steps, bundles, workflow docs, backup compare, secrets, server endpoints, and workflows. Tutorial 08 adds a small plugin step.
+
+### Changed
+
+- **Test suite cleanup.** Shared test helpers live in `tests/support.py`. Large mixed test files are split by topic (API pagination, database drivers, remote sources, project safety, alerts, server, and CLI tests). New browser tests in `tests/test_browser_followups.py` cover the new screens and accessibility checks.
+
+### Fixed
+
+- **Narrow-window layout.** On phones and small windows, the topbar, workflow toolbar, and preview tools now wrap instead of clipping the project name, Run button, or preview title. Auto layout uses a fixed-height scrolling canvas so the preview stays visible. The Connections dialog footer wraps, and the Secrets name and value fields have equal width.
+- **API resume keeps progress after a failure.** When a later page fails (or a later step fails), the cursor from the last full page is saved, so the next run continues where it stopped.
+- **Secret references in API bodies.** `${secret:NAME}` and `${NAME}` now resolve in JSON and text request bodies, including nested JSON values.
+- **One secret masking path.** Bundles, workflow docs, and backup Compare share `pymorph/redact.py`. URL passwords and secret query values such as `api_key` are masked, and an API base URL with a user name or password is rejected with a clear message.
+- **SFTP settings from the project `.env`.** SFTP loads and exports read `PYMORPH_SFTP_PASSWORD` and `PYMORPH_SFTP_KEY` from the project `.env` file, as the tutorial says. SFTP error messages hide a password in the URL.
+- **Server request checks.** POST routes require `Content-Type: application/json` and reject cross-origin browser requests. The server header shows the app version.
+- **Release notes Docker tag.** Release notes now use the same image tag that the workflow publishes (without the `v` prefix).
+- **Smaller code.** Removed unused step-note handling from workflow docs and backup Compare (projects do not keep step notes), shared the SFTP connect code, and fixed unused imports and variables.
+- The Dockerfile uses a numeric user ID and JSON form for the health check, so `hadolint` reports no issues.
+- Two database tests used `mysql` as an example of an unsupported database kind. They now use `oracle`, so they pass when the MySQL driver is installed.
+
+## 0.3.0
+
+### Added
+
+- **Autosave draft and project backups.** The browser keeps a draft of unsaved changes and offers to restore it after a reload. Each save keeps up to five earlier copies in `.pymorph_backups/` next to the project. **Project overview → Backups** lists copies and restores one.
+- **Run guard and run locks.** Run asks before it starts when preview shows failed steps, or when a required parameter is empty. One active run is allowed per project across the browser, the command line, and the scheduler. A second run shows a clear message.
+- **Run progress and larger-file safety.** The app shows step progress while a run works. The command line has `pymorph run --progress`. Parquet preview reads batches up to the preview cap. A memory warning appears when the process passes `PYMORPH_MEMORY_LIMIT_MB` (default 2048).
+- **Preview diff.** **Compare** shows rows added, removed, or changed between two steps, plus column changes and sample rows.
+- **Preview tools.** Sort by clicking a column header. Select a cell range and copy it as TSV with Ctrl/Cmd+C or **Copy cells**. Copy all shown rows with **Export CSV**. A failed Check step highlights the failing rows in the checked table.
+- **Expression help.** Add or edit a column shows live expression validation and suggests column references and function names.
+- **Six new step types.** Clean text, Regex extract, Date math, Fill empty values, Rank rows, and Running total. See the main tutorial section 38 and Tutorial 08.
+- **Turn a step off and on.** The inspector toggle skips a step and passes the previous table through it without exporting.
+- **Step search, workflow groups, and canvas notes.** Search the sidebar, group steps in color boxes that collapse, and add notes above the workflow canvas.
+- **Templates and recent projects.** New offers starter templates. Open shows the last ten projects.
+- **Keyboard reorder and duplicate step.** Alt+Arrow Up/Down moves the selected step. The duplicate button copies it right after it.
+- **Schedule tools.** Each schedule can save project parameter values, send a failure alert to an optional webhook, and choose a missed-run policy: Skip missed runs or Run once after a missed run.
+- **More connectors.** REST pagination for Load from API (page or offset), optional MySQL and SQL Server connections, and remote source paths (`s3://` and `sftp://`) with optional driver packages. The mock API adds `/paged_orders`.
+- **In-app Help and What's new.** The Help button shows project instructions, the tutorial, the tutorial projects guide, and this changelog with the app version.
+- **Install and environment check.** `pymorph --check` checks Python, required packages, write access, and the port.
+- **Operations files.** Dockerfile, `.dockerignore`, systemd and service samples in `deploy/`, and a CI workflow that tests Windows, macOS, and Linux with Python 3.10 to 3.13.
+- **Portable build.** `packaging/build_executable.py` and `packaging/pymorph.spec` build a one-folder PyInstaller app that bundles Python and the app files.
+- **More tests.** Browser checks with Playwright, performance checks with large CSV and Parquet files, tests for every new feature and tutorial project, and live protocol checks in `tests/test_live_services.py` (real `boto3` against a local `moto` S3 server, real `paramiko` against a local SFTP server, and opt-in live MySQL and SQL Server checks when `PYMORPH_TEST_*` variables are set).
+- **New tutorial project and clips.** Tutorial 08 covers the six new step types. Four short clips in `tutorial/clips/` show newer features.
+
+### Fixed
+
+- Saving an unchanged project no longer creates a duplicate backup.
+- A failed Check step now keeps the checked table for the preview so the UI can mark failing rows.
+
+## 0.2.0
+
+### Added
+
+- Database connections for PostgreSQL, SQLite, and DuckDB, with load, export, replace, append, and skip-existing rows.
+- JSON, XML, Excel, TSV, and Parquet sources and exports, Parquet folder loading, and split Parquet exports.
+- Web API connections and steps: Load from API, Send to API, and secrets from `.env` files.
+- Project parameters, Check data, run history, an in-app schedule, incremental loads with `.pymorph.json` state, duplicate-safe appends, Pivot and Unpivot, Split and Merge, dates, Top N rows, SQL query step, and large-source preview caps.
+- Seven tutorial projects, the tutorial projects guide, the how-to review, and the regression suite.
+- Packaging, the `pymorph` command, start scripts for Windows, macOS, and Linux, the tutorial projects guide, and the step-by-step install guide for all three systems.
+
+## 0.1.0
+
+### Added
+
+- First PyMorph Studio release: browser workspace with a local Python engine.
+- Load CSV files, Join, Filter rows, Add or edit a column, Summarize, Sort, Choose columns, Rename columns, Export, Check data, and Preview.
+- Undo and redo, copy, paste, drag reorder, run history, and the Regional Sales Report demo project.

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>PyMorph Studio</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Workflow steps">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+            <path d="M5.5 7.2h5.2c2.6 0 2.6 4.8 5.2 4.8h2.6M5.5 16.8h5.2c1.3 0 1.9-1.2 2.6-2.4" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="5.4" cy="7.2" r="2" fill="white"/>
+            <circle cx="5.4" cy="16.8" r="2" fill="white"/>
+            <circle cx="18.9" cy="12" r="2" fill="white"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">PyMorph</div>
+          <div class="brand-sub">Data Studio</div>
+        </div>
+      </div>
+
+      <div class="sidebar-head">
+        <span class="sidebar-label">WORKFLOW</span>
+        <span class="step-count-pill" id="sidebarStepCount">0</span>
+      </div>
+      <div class="sidebar-search">
+        <span data-icon="search" data-size="14"></span>
+        <input id="stepSearch" type="search" placeholder="Search steps" aria-label="Search steps" autocomplete="off">
+      </div>
+      <div class="sidebar-search-empty" id="stepSearchEmpty" hidden>No steps match.</div>
+      <nav class="step-list" id="stepList" aria-label="Steps"></nav>
+      <div class="sidebar-add-wrap">
+        <button class="btn btn-add" id="sidebarAddBtn" type="button">
+          <span data-icon="plus" data-size="15"></span>Add step
+        </button>
+        <button class="btn btn-secondary" id="sidebarPasteBtn" type="button" title="Copy a step first" disabled>
+          <span data-icon="clipboard" data-size="15"></span>Paste
+        </button>
+      </div>
+      <div class="sidebar-footer">
+        <div class="saved-row">
+          <span class="saved-dot" id="savedDot"></span>
+          <span id="saveStateText">New project</span>
+        </div>
+        <div class="sidebar-footer-links">
+          <button class="link-btn" id="projectOverviewBtn" type="button">Project overview</button>
+          <span class="footer-dot">·</span>
+          <button class="link-btn" id="sidebarSaveAs" type="button">Save as…</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="project-title-wrap">
+          <input id="projectNameInput" class="project-name-input" type="text" maxlength="120"
+                 placeholder="Untitled project" aria-label="Project name" autocomplete="off" spellcheck="false">
+          <div class="project-sub">
+            <span class="path-text" id="projectPathText">Not saved yet</span>
+            <span class="dot-sep">•</span>
+            <span id="projectStepSummary">0 steps</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="icon-btn topbar-icon" id="undoBtn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+            <span data-icon="undo" data-size="17"></span>
+          </button>
+          <button class="icon-btn topbar-icon" id="redoBtn" type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>
+            <span data-icon="redo" data-size="17"></span>
+          </button>
+          <button class="btn btn-ghost" id="apisBtn" type="button" title="API connections">
+            <span data-icon="api" data-size="16"></span><span class="btn-label">APIs</span><span class="db-count" id="apisCount" hidden>0</span>
+          </button>
+          <button class="btn btn-ghost" id="connectionsBtn" type="button" title="Database connections">
+            <span data-icon="database" data-size="16"></span><span class="btn-label">Connections</span><span class="db-count" id="connectionsCount" hidden>0</span>
+          </button>
+          <button class="btn btn-ghost" id="secretsBtn" type="button" title="Secrets in the OS key store">
+            <span data-icon="key" data-size="16"></span><span class="btn-label">Secrets</span>
+          </button>
+          <button class="icon-btn topbar-icon" id="contrastBtn" type="button" title="High contrast is off" aria-label="Toggle high contrast" aria-pressed="false">
+            <span data-icon="contrast" data-size="17"></span>
+          </button>
+          <button class="btn btn-ghost" id="newBtn" type="button" title="New project">
+            <span data-icon="filePlus" data-size="16"></span><span class="btn-label">New</span>
+          </button>
+          <button class="btn btn-ghost" id="openBtn" type="button" title="Open project (Ctrl+O)">
+            <span data-icon="folder" data-size="16"></span><span class="btn-label">Open</span>
+          </button>
+          <button class="btn btn-ghost" id="saveBtn" type="button" title="Save project (Ctrl+S)">
+            <span data-icon="save" data-size="16"></span><span class="btn-label">Save</span>
+          </button>
+          <button class="btn btn-ghost" id="helpBtn" type="button" title="Help and what's new">
+            <span data-icon="help" data-size="16"></span><span class="btn-label">Help</span>
+          </button>
+          <button class="btn btn-ghost" id="historyBtn" type="button" title="Run history and schedule">
+            <span data-icon="history" data-size="16"></span><span class="btn-label">History</span>
+          </button>
+          <button class="btn btn-primary" id="runBtn" type="button" title="Run the workflow and write export files (Ctrl+Enter)">
+            <span id="runBtnIcon" data-icon="play" data-size="15"></span><span id="runBtnLabel">Run</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="draft-banner" id="draftBanner" hidden>
+        <span class="draft-banner-text" id="draftBannerText">Unsaved draft</span>
+        <span class="draft-banner-actions">
+          <button type="button" class="btn btn-sm btn-primary" id="restoreDraftBtn">Restore draft</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="discardDraftBtn">Discard</button>
+        </span>
+      </div>
+
+      <section class="flow-panel" aria-label="Workflow diagram">
+        <div class="flow-head">
+          <div class="flow-heading">
+            <h2>Workflow</h2>
+            <p id="flowSubtitle">Add steps to build a data pipeline.</p>
+          </div>
+          <div class="flow-head-right">
+            <div class="run-progress" id="runProgress" hidden>
+              <span class="run-progress-track"><span class="run-progress-bar" id="runProgressBar"></span></span>
+              <span class="run-progress-text" id="runProgressText">Running…</span>
+            </div>
+            <div class="flow-zoom" id="flowZoomControls" role="group" aria-label="Canvas zoom and layout">
+              <button type="button" class="flow-tool-btn" id="flowZoomOutBtn" data-action="flow-zoom-out" title="Zoom out" aria-label="Zoom out"><span data-icon="zoomOut" data-size="14"></span></button>
+              <span class="flow-zoom-value" id="flowZoomValue" title="Canvas zoom">100%</span>
+              <button type="button" class="flow-tool-btn" id="flowZoomInBtn" data-action="flow-zoom-in" title="Zoom in" aria-label="Zoom in"><span data-icon="zoomIn" data-size="14"></span></button>
+              <button type="button" class="flow-tool-btn flow-tool-text" id="flowZoomFitBtn" data-action="flow-zoom-fit" title="Fit the workflow to the window" aria-label="Fit workflow to window"><span data-icon="fit" data-size="13"></span> Fit</button>
+              <button type="button" class="flow-tool-btn flow-tool-text" id="flowAutoLayoutBtn" data-action="flow-auto-layout" title="Arrange steps in a compact wrapped layout" aria-label="Toggle compact auto layout" aria-pressed="false"><span data-icon="layout" data-size="13"></span> Auto layout</button>
+              <span class="flow-selection-count" id="flowSelectionCount" hidden aria-live="polite"></span>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="addNoteBtn" title="Add a note to the workflow canvas">Add note</button>
+            <div class="run-state" id="runState">
+              <span class="state-dot" id="runStateDot"></span>
+              <span id="runStateText">Ready</span>
+            </div>
+          </div>
+        </div>
+        <div class="flow-notes" id="flowNotes" hidden></div>
+        <div class="flow-scroll" id="flowScroll">
+          <div class="flow-track" id="flowTrack"></div>
+        </div>
+      </section>
+
+      <section class="preview-panel" id="previewPanel" aria-label="Data preview">
+        <div class="preview-head">
+          <div class="preview-title-wrap">
+            <span class="preview-icon" id="previewIcon"></span>
+            <div class="preview-title-text">
+              <h2 id="previewTitle">Data preview</h2>
+              <p id="previewSubtitle">Select a step to see its data.</p>
+            </div>
+          </div>
+          <div class="preview-tools">
+            <button type="button" class="btn btn-secondary btn-compact" id="copyCellsBtn" title="Copy selected cells" disabled>Copy cells</button>
+            <button type="button" class="btn btn-secondary btn-compact" id="exportPreviewBtn" title="Download preview rows as CSV" disabled>Export CSV</button>
+            <button type="button" class="btn btn-secondary btn-compact" id="compareStepBtn" title="Compare this step with another step" disabled>Compare</button>
+            <div class="search-box" id="previewSearchBox">
+              <span data-icon="search" data-size="15"></span>
+              <input id="previewSearch" type="search" placeholder="Filter preview rows…" aria-label="Filter preview rows" autocomplete="off">
+            </div>
+          </div>
+        </div>
+        <div class="preview-body" id="previewBody"></div>
+      </section>
+    </main>
+
+    <aside class="inspector" id="inspector" aria-label="Step settings">
+      <div id="inspectorHead"></div>
+      <div id="inspectorStatus"></div>
+      <div id="inspectorScroll" class="inspector-scroll"></div>
+    </aside>
+  </div>
+
+  <div id="dropOverlay" class="drop-overlay" aria-hidden="true">
+    <div class="drop-card">
+      <span data-icon="upload" data-size="28"></span>
+      <span>Drop a data file to load it into the workflow</span>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+  <input type="file" id="uploadInput" hidden>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

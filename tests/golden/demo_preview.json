@@ -1,0 +1,1668 @@
+{
+  "preview": {
+    "ok": true,
+    "step_count": 8,
+    "ok_count": 8,
+    "error_count": 0,
+    "steps": [
+      {
+        "id": "step_load_regions",
+        "index": 0,
+        "name": "Load regions.csv",
+        "type": "source",
+        "status": "ok",
+        "error": null,
+        "warnings": [],
+        "columns": [
+          "region",
+          "manager",
+          "target"
+        ],
+        "rows": [
+          [
+            "North",
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "South",
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "East",
+            "Priya Nair",
+            39000
+          ],
+          [
+            "West",
+            "Mei Tanaka",
+            33000
+          ]
+        ],
+        "row_count": 4,
+        "col_count": 3,
+        "will_export": false,
+        "exported": false
+      },
+      {
+        "id": "step_load_orders",
+        "index": 1,
+        "name": "Load orders.csv",
+        "type": "source",
+        "status": "ok",
+        "error": null,
+        "warnings": [],
+        "columns": [
+          "order_id",
+          "order_date",
+          "region",
+          "product",
+          "status",
+          "units",
+          "unit_price"
+        ],
+        "rows": [
+          [
+            "ORD-1001",
+            "2026-01-03",
+            "North",
+            "Atlas Desk Lamp",
+            "Paid",
+            2,
+            48.0
+          ],
+          [
+            "ORD-1002",
+            "2026-02-06",
+            "North",
+            "Cedar Standing Desk",
+            "Paid",
+            1,
+            389.0
+          ],
+          [
+            "ORD-1003",
+            "2026-03-09",
+            "North",
+            "Drift Office Chair",
+            "Pending",
+            4,
+            219.5
+          ],
+          [
+            "ORD-1004",
+            "2026-01-12",
+            "North",
+            "Lumen Monitor Arm",
+            "Paid",
+            1,
+            74.0
+          ],
+          [
+            "ORD-1005",
+            "2026-02-15",
+            "North",
+            "Nook Storage Cabinet",
+            "Cancelled",
+            3,
+            156.0
+          ],
+          [
+            "ORD-1006",
+            "2026-03-18",
+            "North",
+            "Orbit Keyboard",
+            "Paid",
+            2,
+            89.0
+          ],
+          [
+            "ORD-1007",
+            "2026-01-21",
+            "North",
+            "Atlas Desk Lamp",
+            "Refunded",
+            5,
+            48.0
+          ],
+          [
+            "ORD-1008",
+            "2026-02-24",
+            "North",
+            "Cedar Standing Desk",
+            "Paid",
+            1,
+            389.0
+          ],
+          [
+            "ORD-1009",
+            "2026-03-03",
+            "North",
+            "Drift Office Chair",
+            "Paid",
+            2,
+            219.5
+          ],
+          [
+            "ORD-1010",
+            "2026-01-06",
+            "North",
+            "Lumen Monitor Arm",
+            "Pending",
+            3,
+            74.0
+          ],
+          [
+            "ORD-1011",
+            "2026-02-05",
+            "South",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5
+          ],
+          [
+            "ORD-1012",
+            "2026-03-08",
+            "South",
+            "Lumen Monitor Arm",
+            "Pending",
+            3,
+            74.0
+          ],
+          [
+            "ORD-1013",
+            "2026-01-11",
+            "South",
+            "Nook Storage Cabinet",
+            "Paid",
+            2,
+            156.0
+          ],
+          [
+            "ORD-1014",
+            "2026-02-14",
+            "South",
+            "Orbit Keyboard",
+            "Cancelled",
+            5,
+            89.0
+          ],
+          [
+            "ORD-1015",
+            "2026-03-17",
+            "South",
+            "Atlas Desk Lamp",
+            "Paid",
+            1,
+            48.0
+          ],
+          [
+            "ORD-1016",
+            "2026-01-20",
+            "South",
+            "Cedar Standing Desk",
+            "Refunded",
+            2,
+            389.0
+          ],
+          [
+            "ORD-1017",
+            "2026-02-23",
+            "South",
+            "Drift Office Chair",
+            "Paid",
+            3,
+            219.5
+          ],
+          [
+            "ORD-1018",
+            "2026-03-26",
+            "South",
+            "Lumen Monitor Arm",
+            "Paid",
+            2,
+            74.0
+          ],
+          [
+            "ORD-1019",
+            "2026-01-05",
+            "South",
+            "Nook Storage Cabinet",
+            "Pending",
+            1,
+            156.0
+          ],
+          [
+            "ORD-1020",
+            "2026-02-08",
+            "South",
+            "Orbit Keyboard",
+            "Paid",
+            4,
+            89.0
+          ],
+          [
+            "ORD-1021",
+            "2026-03-07",
+            "East",
+            "Nook Storage Cabinet",
+            "Pending",
+            5,
+            156.0
+          ],
+          [
+            "ORD-1022",
+            "2026-01-10",
+            "East",
+            "Orbit Keyboard",
+            "Paid",
+            1,
+            89.0
+          ],
+          [
+            "ORD-1023",
+            "2026-02-13",
+            "East",
+            "Atlas Desk Lamp",
+            "Cancelled",
+            2,
+            48.0
+          ],
+          [
+            "ORD-1024",
+            "2026-03-16",
+            "East",
+            "Cedar Standing Desk",
+            "Paid",
+            3,
+            389.0
+          ],
+          [
+            "ORD-1025",
+            "2026-01-19",
+            "East",
+            "Drift Office Chair",
+            "Refunded",
+            2,
+            219.5
+          ],
+          [
+            "ORD-1026",
+            "2026-02-22",
+            "East",
+            "Lumen Monitor Arm",
+            "Paid",
+            1,
+            74.0
+          ],
+          [
+            "ORD-1027",
+            "2026-03-25",
+            "East",
+            "Nook Storage Cabinet",
+            "Paid",
+            4,
+            156.0
+          ],
+          [
+            "ORD-1028",
+            "2026-01-04",
+            "East",
+            "Orbit Keyboard",
+            "Pending",
+            1,
+            89.0
+          ],
+          [
+            "ORD-1029",
+            "2026-02-07",
+            "East",
+            "Atlas Desk Lamp",
+            "Paid",
+            3,
+            48.0
+          ],
+          [
+            "ORD-1030",
+            "2026-03-10",
+            "East",
+            "Cedar Standing Desk",
+            "Paid",
+            2,
+            389.0
+          ],
+          [
+            "ORD-1031",
+            "2026-01-09",
+            "West",
+            "Atlas Desk Lamp",
+            "Paid",
+            3,
+            48.0
+          ],
+          [
+            "ORD-1032",
+            "2026-02-12",
+            "West",
+            "Cedar Standing Desk",
+            "Cancelled",
+            2,
+            389.0
+          ],
+          [
+            "ORD-1033",
+            "2026-03-15",
+            "West",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5
+          ],
+          [
+            "ORD-1034",
+            "2026-01-18",
+            "West",
+            "Lumen Monitor Arm",
+            "Refunded",
+            4,
+            74.0
+          ],
+          [
+            "ORD-1035",
+            "2026-02-21",
+            "West",
+            "Nook Storage Cabinet",
+            "Paid",
+            1,
+            156.0
+          ],
+          [
+            "ORD-1036",
+            "2026-03-24",
+            "West",
+            "Orbit Keyboard",
+            "Paid",
+            3,
+            89.0
+          ],
+          [
+            "ORD-1037",
+            "2026-01-03",
+            "West",
+            "Atlas Desk Lamp",
+            "Pending",
+            2,
+            48.0
+          ],
+          [
+            "ORD-1038",
+            "2026-02-06",
+            "West",
+            "Cedar Standing Desk",
+            "Paid",
+            5,
+            389.0
+          ],
+          [
+            "ORD-1039",
+            "2026-03-09",
+            "West",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5
+          ],
+          [
+            "ORD-1040",
+            "2026-01-12",
+            "West",
+            "Lumen Monitor Arm",
+            "Pending",
+            2,
+            74.0
+          ]
+        ],
+        "row_count": 40,
+        "col_count": 7,
+        "will_export": false,
+        "exported": false
+      },
+      {
+        "id": "step_join",
+        "index": 2,
+        "name": "Join orders with regions",
+        "type": "join",
+        "status": "ok",
+        "error": null,
+        "warnings": [],
+        "columns": [
+          "order_id",
+          "order_date",
+          "region",
+          "product",
+          "status",
+          "units",
+          "unit_price",
+          "manager",
+          "target"
+        ],
+        "rows": [
+          [
+            "ORD-1001",
+            "2026-01-03",
+            "North",
+            "Atlas Desk Lamp",
+            "Paid",
+            2,
+            48.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1002",
+            "2026-02-06",
+            "North",
+            "Cedar Standing Desk",
+            "Paid",
+            1,
+            389.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1003",
+            "2026-03-09",
+            "North",
+            "Drift Office Chair",
+            "Pending",
+            4,
+            219.5,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1004",
+            "2026-01-12",
+            "North",
+            "Lumen Monitor Arm",
+            "Paid",
+            1,
+            74.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1005",
+            "2026-02-15",
+            "North",
+            "Nook Storage Cabinet",
+            "Cancelled",
+            3,
+            156.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1006",
+            "2026-03-18",
+            "North",
+            "Orbit Keyboard",
+            "Paid",
+            2,
+            89.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1007",
+            "2026-01-21",
+            "North",
+            "Atlas Desk Lamp",
+            "Refunded",
+            5,
+            48.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1008",
+            "2026-02-24",
+            "North",
+            "Cedar Standing Desk",
+            "Paid",
+            1,
+            389.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1009",
+            "2026-03-03",
+            "North",
+            "Drift Office Chair",
+            "Paid",
+            2,
+            219.5,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1010",
+            "2026-01-06",
+            "North",
+            "Lumen Monitor Arm",
+            "Pending",
+            3,
+            74.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1011",
+            "2026-02-05",
+            "South",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1012",
+            "2026-03-08",
+            "South",
+            "Lumen Monitor Arm",
+            "Pending",
+            3,
+            74.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1013",
+            "2026-01-11",
+            "South",
+            "Nook Storage Cabinet",
+            "Paid",
+            2,
+            156.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1014",
+            "2026-02-14",
+            "South",
+            "Orbit Keyboard",
+            "Cancelled",
+            5,
+            89.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1015",
+            "2026-03-17",
+            "South",
+            "Atlas Desk Lamp",
+            "Paid",
+            1,
+            48.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1016",
+            "2026-01-20",
+            "South",
+            "Cedar Standing Desk",
+            "Refunded",
+            2,
+            389.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1017",
+            "2026-02-23",
+            "South",
+            "Drift Office Chair",
+            "Paid",
+            3,
+            219.5,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1018",
+            "2026-03-26",
+            "South",
+            "Lumen Monitor Arm",
+            "Paid",
+            2,
+            74.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1019",
+            "2026-01-05",
+            "South",
+            "Nook Storage Cabinet",
+            "Pending",
+            1,
+            156.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1020",
+            "2026-02-08",
+            "South",
+            "Orbit Keyboard",
+            "Paid",
+            4,
+            89.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1021",
+            "2026-03-07",
+            "East",
+            "Nook Storage Cabinet",
+            "Pending",
+            5,
+            156.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1022",
+            "2026-01-10",
+            "East",
+            "Orbit Keyboard",
+            "Paid",
+            1,
+            89.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1023",
+            "2026-02-13",
+            "East",
+            "Atlas Desk Lamp",
+            "Cancelled",
+            2,
+            48.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1024",
+            "2026-03-16",
+            "East",
+            "Cedar Standing Desk",
+            "Paid",
+            3,
+            389.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1025",
+            "2026-01-19",
+            "East",
+            "Drift Office Chair",
+            "Refunded",
+            2,
+            219.5,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1026",
+            "2026-02-22",
+            "East",
+            "Lumen Monitor Arm",
+            "Paid",
+            1,
+            74.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1027",
+            "2026-03-25",
+            "East",
+            "Nook Storage Cabinet",
+            "Paid",
+            4,
+            156.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1028",
+            "2026-01-04",
+            "East",
+            "Orbit Keyboard",
+            "Pending",
+            1,
+            89.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1029",
+            "2026-02-07",
+            "East",
+            "Atlas Desk Lamp",
+            "Paid",
+            3,
+            48.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1030",
+            "2026-03-10",
+            "East",
+            "Cedar Standing Desk",
+            "Paid",
+            2,
+            389.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1031",
+            "2026-01-09",
+            "West",
+            "Atlas Desk Lamp",
+            "Paid",
+            3,
+            48.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1032",
+            "2026-02-12",
+            "West",
+            "Cedar Standing Desk",
+            "Cancelled",
+            2,
+            389.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1033",
+            "2026-03-15",
+            "West",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1034",
+            "2026-01-18",
+            "West",
+            "Lumen Monitor Arm",
+            "Refunded",
+            4,
+            74.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1035",
+            "2026-02-21",
+            "West",
+            "Nook Storage Cabinet",
+            "Paid",
+            1,
+            156.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1036",
+            "2026-03-24",
+            "West",
+            "Orbit Keyboard",
+            "Paid",
+            3,
+            89.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1037",
+            "2026-01-03",
+            "West",
+            "Atlas Desk Lamp",
+            "Pending",
+            2,
+            48.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1038",
+            "2026-02-06",
+            "West",
+            "Cedar Standing Desk",
+            "Paid",
+            5,
+            389.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1039",
+            "2026-03-09",
+            "West",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1040",
+            "2026-01-12",
+            "West",
+            "Lumen Monitor Arm",
+            "Pending",
+            2,
+            74.0,
+            "Mei Tanaka",
+            33000
+          ]
+        ],
+        "row_count": 40,
+        "col_count": 9,
+        "will_export": false,
+        "exported": false
+      },
+      {
+        "id": "step_filter_paid",
+        "index": 3,
+        "name": "Keep paid orders",
+        "type": "filter",
+        "status": "ok",
+        "error": null,
+        "warnings": [],
+        "columns": [
+          "order_id",
+          "order_date",
+          "region",
+          "product",
+          "status",
+          "units",
+          "unit_price",
+          "manager",
+          "target"
+        ],
+        "rows": [
+          [
+            "ORD-1001",
+            "2026-01-03",
+            "North",
+            "Atlas Desk Lamp",
+            "Paid",
+            2,
+            48.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1002",
+            "2026-02-06",
+            "North",
+            "Cedar Standing Desk",
+            "Paid",
+            1,
+            389.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1004",
+            "2026-01-12",
+            "North",
+            "Lumen Monitor Arm",
+            "Paid",
+            1,
+            74.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1006",
+            "2026-03-18",
+            "North",
+            "Orbit Keyboard",
+            "Paid",
+            2,
+            89.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1008",
+            "2026-02-24",
+            "North",
+            "Cedar Standing Desk",
+            "Paid",
+            1,
+            389.0,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1009",
+            "2026-03-03",
+            "North",
+            "Drift Office Chair",
+            "Paid",
+            2,
+            219.5,
+            "Amara Okafor",
+            42000
+          ],
+          [
+            "ORD-1011",
+            "2026-02-05",
+            "South",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1013",
+            "2026-01-11",
+            "South",
+            "Nook Storage Cabinet",
+            "Paid",
+            2,
+            156.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1015",
+            "2026-03-17",
+            "South",
+            "Atlas Desk Lamp",
+            "Paid",
+            1,
+            48.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1017",
+            "2026-02-23",
+            "South",
+            "Drift Office Chair",
+            "Paid",
+            3,
+            219.5,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1018",
+            "2026-03-26",
+            "South",
+            "Lumen Monitor Arm",
+            "Paid",
+            2,
+            74.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1020",
+            "2026-02-08",
+            "South",
+            "Orbit Keyboard",
+            "Paid",
+            4,
+            89.0,
+            "Diego Alvarez",
+            36000
+          ],
+          [
+            "ORD-1022",
+            "2026-01-10",
+            "East",
+            "Orbit Keyboard",
+            "Paid",
+            1,
+            89.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1024",
+            "2026-03-16",
+            "East",
+            "Cedar Standing Desk",
+            "Paid",
+            3,
+            389.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1026",
+            "2026-02-22",
+            "East",
+            "Lumen Monitor Arm",
+            "Paid",
+            1,
+            74.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1027",
+            "2026-03-25",
+            "East",
+            "Nook Storage Cabinet",
+            "Paid",
+            4,
+            156.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1029",
+            "2026-02-07",
+            "East",
+            "Atlas Desk Lamp",
+            "Paid",
+            3,
+            48.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1030",
+            "2026-03-10",
+            "East",
+            "Cedar Standing Desk",
+            "Paid",
+            2,
+            389.0,
+            "Priya Nair",
+            39000
+          ],
+          [
+            "ORD-1031",
+            "2026-01-09",
+            "West",
+            "Atlas Desk Lamp",
+            "Paid",
+            3,
+            48.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1033",
+            "2026-03-15",
+            "West",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1035",
+            "2026-02-21",
+            "West",
+            "Nook Storage Cabinet",
+            "Paid",
+            1,
+            156.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1036",
+            "2026-03-24",
+            "West",
+            "Orbit Keyboard",
+            "Paid",
+            3,
+            89.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1038",
+            "2026-02-06",
+            "West",
+            "Cedar Standing Desk",
+            "Paid",
+            5,
+            389.0,
+            "Mei Tanaka",
+            33000
+          ],
+          [
+            "ORD-1039",
+            "2026-03-09",
+            "West",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5,
+            "Mei Tanaka",
+            33000
+          ]
+        ],
+        "row_count": 24,
+        "col_count": 9,
+        "will_export": false,
+        "exported": false
+      },
+      {
+        "id": "step_revenue",
+        "index": 4,
+        "name": "Calculate revenue",
+        "type": "derive",
+        "status": "ok",
+        "error": null,
+        "warnings": [],
+        "columns": [
+          "order_id",
+          "order_date",
+          "region",
+          "product",
+          "status",
+          "units",
+          "unit_price",
+          "manager",
+          "target",
+          "revenue"
+        ],
+        "rows": [
+          [
+            "ORD-1001",
+            "2026-01-03",
+            "North",
+            "Atlas Desk Lamp",
+            "Paid",
+            2,
+            48.0,
+            "Amara Okafor",
+            42000,
+            96.0
+          ],
+          [
+            "ORD-1002",
+            "2026-02-06",
+            "North",
+            "Cedar Standing Desk",
+            "Paid",
+            1,
+            389.0,
+            "Amara Okafor",
+            42000,
+            389.0
+          ],
+          [
+            "ORD-1004",
+            "2026-01-12",
+            "North",
+            "Lumen Monitor Arm",
+            "Paid",
+            1,
+            74.0,
+            "Amara Okafor",
+            42000,
+            74.0
+          ],
+          [
+            "ORD-1006",
+            "2026-03-18",
+            "North",
+            "Orbit Keyboard",
+            "Paid",
+            2,
+            89.0,
+            "Amara Okafor",
+            42000,
+            178.0
+          ],
+          [
+            "ORD-1008",
+            "2026-02-24",
+            "North",
+            "Cedar Standing Desk",
+            "Paid",
+            1,
+            389.0,
+            "Amara Okafor",
+            42000,
+            389.0
+          ],
+          [
+            "ORD-1009",
+            "2026-03-03",
+            "North",
+            "Drift Office Chair",
+            "Paid",
+            2,
+            219.5,
+            "Amara Okafor",
+            42000,
+            439.0
+          ],
+          [
+            "ORD-1011",
+            "2026-02-05",
+            "South",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5,
+            "Diego Alvarez",
+            36000,
+            219.5
+          ],
+          [
+            "ORD-1013",
+            "2026-01-11",
+            "South",
+            "Nook Storage Cabinet",
+            "Paid",
+            2,
+            156.0,
+            "Diego Alvarez",
+            36000,
+            312.0
+          ],
+          [
+            "ORD-1015",
+            "2026-03-17",
+            "South",
+            "Atlas Desk Lamp",
+            "Paid",
+            1,
+            48.0,
+            "Diego Alvarez",
+            36000,
+            48.0
+          ],
+          [
+            "ORD-1017",
+            "2026-02-23",
+            "South",
+            "Drift Office Chair",
+            "Paid",
+            3,
+            219.5,
+            "Diego Alvarez",
+            36000,
+            658.5
+          ],
+          [
+            "ORD-1018",
+            "2026-03-26",
+            "South",
+            "Lumen Monitor Arm",
+            "Paid",
+            2,
+            74.0,
+            "Diego Alvarez",
+            36000,
+            148.0
+          ],
+          [
+            "ORD-1020",
+            "2026-02-08",
+            "South",
+            "Orbit Keyboard",
+            "Paid",
+            4,
+            89.0,
+            "Diego Alvarez",
+            36000,
+            356.0
+          ],
+          [
+            "ORD-1022",
+            "2026-01-10",
+            "East",
+            "Orbit Keyboard",
+            "Paid",
+            1,
+            89.0,
+            "Priya Nair",
+            39000,
+            89.0
+          ],
+          [
+            "ORD-1024",
+            "2026-03-16",
+            "East",
+            "Cedar Standing Desk",
+            "Paid",
+            3,
+            389.0,
+            "Priya Nair",
+            39000,
+            1167.0
+          ],
+          [
+            "ORD-1026",
+            "2026-02-22",
+            "East",
+            "Lumen Monitor Arm",
+            "Paid",
+            1,
+            74.0,
+            "Priya Nair",
+            39000,
+            74.0
+          ],
+          [
+            "ORD-1027",
+            "2026-03-25",
+            "East",
+            "Nook Storage Cabinet",
+            "Paid",
+            4,
+            156.0,
+            "Priya Nair",
+            39000,
+            624.0
+          ],
+          [
+            "ORD-1029",
+            "2026-02-07",
+            "East",
+            "Atlas Desk Lamp",
+            "Paid",
+            3,
+            48.0,
+            "Priya Nair",
+            39000,
+            144.0
+          ],
+          [
+            "ORD-1030",
+            "2026-03-10",
+            "East",
+            "Cedar Standing Desk",
+            "Paid",
+            2,
+            389.0,
+            "Priya Nair",
+            39000,
+            778.0
+          ],
+          [
+            "ORD-1031",
+            "2026-01-09",
+            "West",
+            "Atlas Desk Lamp",
+            "Paid",
+            3,
+            48.0,
+            "Mei Tanaka",
+            33000,
+            144.0
+          ],
+          [
+            "ORD-1033",
+            "2026-03-15",
+            "West",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5,
+            "Mei Tanaka",
+            33000,
+            219.5
+          ],
+          [
+            "ORD-1035",
+            "2026-02-21",
+            "West",
+            "Nook Storage Cabinet",
+            "Paid",
+            1,
+            156.0,
+            "Mei Tanaka",
+            33000,
+            156.0
+          ],
+          [
+            "ORD-1036",
+            "2026-03-24",
+            "West",
+            "Orbit Keyboard",
+            "Paid",
+            3,
+            89.0,
+            "Mei Tanaka",
+            33000,
+            267.0
+          ],
+          [
+            "ORD-1038",
+            "2026-02-06",
+            "West",
+            "Cedar Standing Desk",
+            "Paid",
+            5,
+            389.0,
+            "Mei Tanaka",
+            33000,
+            1945.0
+          ],
+          [
+            "ORD-1039",
+            "2026-03-09",
+            "West",
+            "Drift Office Chair",
+            "Paid",
+            1,
+            219.5,
+            "Mei Tanaka",
+            33000,
+            219.5
+          ]
+        ],
+        "row_count": 24,
+        "col_count": 10,
+        "will_export": false,
+        "exported": false
+      },
+      {
+        "id": "step_summary",
+        "index": 5,
+        "name": "Summarize by region",
+        "type": "aggregate",
+        "status": "ok",
+        "error": null,
+        "warnings": [],
+        "columns": [
+          "region",
+          "manager",
+          "revenue",
+          "units_sold",
+          "orders"
+        ],
+        "rows": [
+          [
+            "North",
+            "Amara Okafor",
+            1565.0,
+            9,
+            6
+          ],
+          [
+            "South",
+            "Diego Alvarez",
+            1742.0,
+            13,
+            6
+          ],
+          [
+            "East",
+            "Priya Nair",
+            2876.0,
+            14,
+            6
+          ],
+          [
+            "West",
+            "Mei Tanaka",
+            2951.0,
+            14,
+            6
+          ]
+        ],
+        "row_count": 4,
+        "col_count": 5,
+        "will_export": false,
+        "exported": false
+      },
+      {
+        "id": "step_sort",
+        "index": 6,
+        "name": "Sort by revenue",
+        "type": "sort",
+        "status": "ok",
+        "error": null,
+        "warnings": [],
+        "columns": [
+          "region",
+          "manager",
+          "revenue",
+          "units_sold",
+          "orders"
+        ],
+        "rows": [
+          [
+            "West",
+            "Mei Tanaka",
+            2951.0,
+            14,
+            6
+          ],
+          [
+            "East",
+            "Priya Nair",
+            2876.0,
+            14,
+            6
+          ],
+          [
+            "South",
+            "Diego Alvarez",
+            1742.0,
+            13,
+            6
+          ],
+          [
+            "North",
+            "Amara Okafor",
+            1565.0,
+            9,
+            6
+          ]
+        ],
+        "row_count": 4,
+        "col_count": 5,
+        "will_export": false,
+        "exported": false
+      },
+      {
+        "id": "step_export",
+        "index": 7,
+        "name": "Export summary.csv",
+        "type": "export",
+        "status": "ok",
+        "error": null,
+        "warnings": [
+          "The file will be written when you press Run."
+        ],
+        "columns": [
+          "region",
+          "manager",
+          "revenue",
+          "units_sold",
+          "orders"
+        ],
+        "rows": [
+          [
+            "West",
+            "Mei Tanaka",
+            2951.0,
+            14,
+            6
+          ],
+          [
+            "East",
+            "Priya Nair",
+            2876.0,
+            14,
+            6
+          ],
+          [
+            "South",
+            "Diego Alvarez",
+            1742.0,
+            13,
+            6
+          ],
+          [
+            "North",
+            "Amara Okafor",
+            1565.0,
+            9,
+            6
+          ]
+        ],
+        "row_count": 4,
+        "col_count": 5,
+        "will_export": true,
+        "exported": false
+      }
+    ]
+  },
+  "run": {
+    "ok": true,
+    "exported": [
+      {
+        "step_id": "step_export",
+        "path": "exports/region_summary.csv",
+        "rows": 4
+      }
+    ],
+    "export_text": "region,manager,revenue,units_sold,orders\nWest,Mei Tanaka,2951,14,6\nEast,Priya Nair,2876,14,6\nSouth,Diego Alvarez,1742,13,6\nNorth,Amara Okafor,1565,9,6\n"
+  }
+}

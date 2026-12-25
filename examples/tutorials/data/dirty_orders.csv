@@ -1,0 +1,13 @@
+order_id,order_date,region,product,status,units,unit_price,support_rep
+ORD-8001,2026-04-01, north ,atlas  desk lamp, Paid ,2,48.0,mei tanaka
+ORD-8002,2026-04-03, north ,cedar standing desk,,1,389.0,
+ORD-8003,2026-04-05,North,drift office chair,pending,4,219.5,Mei Tanaka
+ORD-8004,2026-04-07,North,atlas desk lamp,Paid,2,48.0,mei tanaka
+ORD-8005,2026-04-02,SOUTH,lumen monitor arm,Paid,1,74.0,diego alvarez
+ORD-8006,2026-04-04,south,orbit  keyboard,  paid ,3,89.0,
+ORD-8007,2026-04-06, south ,nook storage cabinet,,2,156.0,Diego Alvarez
+ORD-8008,2026-04-08,South,atlas desk lamp,Pending,1,48.0,diego alvarez
+ORD-8009,2026-04-02, east ,drift office chair,Paid,3,219.5,priya nair
+ORD-8010,2026-04-04,East,atlas  desk lamp,Pending,2,48.0,
+ORD-8011,2026-04-06,east,cedar standing desk,Paid,1,389.0,Priya Nair
+ORD-8012,2026-04-08,East,lumen monitor arm,Paid,4,74.0,priya nair

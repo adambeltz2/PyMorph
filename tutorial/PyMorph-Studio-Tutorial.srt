@@ -1,0 +1,207 @@
+1
+00:00:00,740 --> 00:00:02,440
+Meet PyMorph Studio.
+
+2
+00:00:02,440 --> 00:00:05,107
+It connects to your data files and helps you clean,
+
+3
+00:00:05,107 --> 00:00:07,107
+combine, and summarize them.
+
+4
+00:00:07,107 --> 00:00:09,452
+The workflow on screen has eight steps.
+
+5
+00:00:09,452 --> 00:00:12,062
+Select any step to see a live preview.
+
+6
+00:00:13,252 --> 00:00:15,071
+Let us start with a data connection.
+
+7
+00:00:15,071 --> 00:00:16,845
+Select the Load orders step.
+
+8
+00:00:16,845 --> 00:00:18,857
+On the right, you can see the file path,
+
+9
+00:00:18,857 --> 00:00:21,406
+the format, and the first rows of data.
+
+10
+00:00:22,346 --> 00:00:24,215
+To add another file, choose Add step,
+
+11
+00:00:24,215 --> 00:00:25,356
+then Load a file.
+
+12
+00:00:25,356 --> 00:00:26,844
+Pick a file from this browser,
+
+13
+00:00:26,844 --> 00:00:28,748
+or upload one from your computer.
+
+14
+00:00:28,748 --> 00:00:32,684
+CSV, Excel, JSON, and text files all work.
+
+15
+00:00:33,624 --> 00:00:35,824
+Next, join orders to regions.
+
+16
+00:00:35,824 --> 00:00:37,800
+Both tables share the region column.
+
+17
+00:00:37,800 --> 00:00:42,479
+PyMorph matches rows on region and adds the manager and target to every order.
+
+18
+00:00:42,479 --> 00:00:45,882
+The preview now shows forty rows and nine columns.
+
+19
+00:00:46,822 --> 00:00:48,665
+Now keep only the paid orders.
+
+20
+00:00:48,665 --> 00:00:52,367
+In the filter step, choose the status column and set it to equal Paid.
+
+21
+00:00:52,367 --> 00:00:55,480
+The preview drops from forty rows to twenty four.
+
+22
+00:00:56,420 --> 00:00:58,096
+Next, calculate revenue.
+
+23
+00:00:58,096 --> 00:01:02,846
+This step multiplies units by unit price and rounds the result to two decimals.
+
+24
+00:01:02,846 --> 00:01:06,014
+The new revenue column appears at the end of the table.
+
+25
+00:01:06,954 --> 00:01:08,571
+Now summarize the table.
+
+26
+00:01:08,571 --> 00:01:10,690
+Group rows by region and manager.
+
+27
+00:01:10,690 --> 00:01:12,630
+Then add up revenue and units sold,
+
+28
+00:01:12,630 --> 00:01:13,904
+and count the orders.
+
+29
+00:01:13,904 --> 00:01:15,464
+Only four rows remain.
+
+30
+00:01:15,464 --> 00:01:19,596
+West has the highest revenue, at two thousand nine hundred fifty one.
+
+31
+00:01:20,536 --> 00:01:23,367
+Sort the summary by revenue, from highest to lowest.
+
+32
+00:01:23,367 --> 00:01:25,427
+West comes first, then East, South,
+
+33
+00:01:25,427 --> 00:01:26,236
+and North.
+
+34
+00:01:26,236 --> 00:01:29,746
+The workflow now runs from raw files to a clean summary.
+
+35
+00:01:30,686 --> 00:01:32,493
+The last step is Export.
+
+36
+00:01:32,493 --> 00:01:34,088
+Choose a path and a format.
+
+37
+00:01:34,088 --> 00:01:36,874
+Press Run to run every step and write the file.
+
+38
+00:01:36,874 --> 00:01:38,910
+Previews never change your files.
+
+39
+00:01:38,910 --> 00:01:42,032
+This run wrote the summary as a CSV file.
+
+40
+00:01:43,072 --> 00:01:45,165
+PyMorph has more prepare steps.
+
+41
+00:01:45,165 --> 00:01:46,974
+Choose columns, rename columns,
+
+42
+00:01:46,974 --> 00:01:49,558
+append rows, or remove duplicate rows.
+
+43
+00:01:49,558 --> 00:01:52,282
+Each new step shows its result at once.
+
+44
+00:01:53,222 --> 00:01:56,232
+Save the workflow as a PyMorph project file.
+
+45
+00:01:56,232 --> 00:01:57,755
+Open it later to run it again,
+
+46
+00:01:57,755 --> 00:01:59,172
+or to change any step.
+
+47
+00:01:59,172 --> 00:02:01,255
+The project stores the steps and settings,
+
+48
+00:02:01,255 --> 00:02:03,104
+but not the data itself.
+
+49
+00:02:04,094 --> 00:02:05,903
+That is the core flow: connect,
+
+50
+00:02:05,903 --> 00:02:08,737
+join, filter, add a column, summarize,
+
+51
+00:02:08,737 --> 00:02:10,211
+sort, and export.
+
+52
+00:02:10,211 --> 00:02:14,120
+Open the Regional Sales Report example and try each step yourself.

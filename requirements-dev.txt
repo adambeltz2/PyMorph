@@ -1,0 +1,12 @@
+-r requirements.txt
+# Live PostgreSQL tests use pgserver, an embedded PostgreSQL server for tests.
+pgserver>=0.1.4
+# Browser checks use Playwright; install the browser once with: python -m playwright install chromium
+playwright>=1.40
+pillow>=10.0
+# Live protocol tests: real boto3/paramiko against local moto S3 and SFTP servers.
+boto3>=1.28
+paramiko>=3.0
+moto[server]>=5.0
+# Optional OS key store for Secrets; falls back to an owner-only local file without it.
+keyring>=24

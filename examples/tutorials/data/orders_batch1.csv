@@ -1,0 +1,13 @@
+order_id,order_date,region,product,status,units,unit_price
+B-2001,2026-01-02,North,Atlas Desk Lamp,Paid,2,48
+B-2002,2026-01-04,North,Cedar Standing Desk,Paid,1,389
+B-2003,2026-01-05,North,Drift Office Chair,Pending,4,219.5
+B-2004,2026-01-07,North,Lumen Monitor Arm,Paid,1,74
+B-2005,2026-01-08,North,Nook Storage Cabinet,Cancelled,3,156
+B-2006,2026-01-10,South,Drift Office Chair,Paid,1,219.5
+B-2007,2026-01-11,South,Nook Storage Cabinet,Paid,2,156
+B-2008,2026-01-13,South,Lumen Monitor Arm,Pending,3,74
+B-2009,2026-01-14,South,Orbit Keyboard,Pending,4,89
+B-2010,2026-01-16,South,Nook Storage Cabinet,Cancelled,2,156
+B-2011,2026-01-17,East,Cedar Standing Desk,Pending,3,389
+B-2012,2026-01-19,East,Drift Office Chair,Refunded,2,219.5

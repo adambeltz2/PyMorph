@@ -1,0 +1,764 @@
+"""Browser tests for the new UI, accessibility, and workflow tools.
+
+These tests start a temporary copy of PyMorph Studio and drive the real pages
+with Playwright. They skip with a clear message when Playwright or Chromium is
+not installed.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import unittest
+import zipfile
+from pathlib import Path
+
+from tests.support import AppServer
+
+try:
+    from playwright.sync_api import sync_playwright
+except Exception:  # pragma: no cover - optional dependency
+    sync_playwright = None
+
+
+class BrowserFollowupUITests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if sync_playwright is None:
+            raise unittest.SkipTest(
+                "Playwright is not installed. Run: python -m pip install playwright && python -m playwright install chromium"
+            )
+        try:
+            cls.app = AppServer(env={"PYMORPH_SECRET_BACKEND": "local"}).start()
+        except RuntimeError as exc:
+            raise unittest.SkipTest(str(exc)) from None
+        cls.base = cls.app.base
+        cls.home = cls.app.home
+        cls.data_dir = cls.app.data_dir
+        cls.port = cls.app.port
+        try:
+            cls._pw = sync_playwright().start()
+            cls.browser = cls._pw.chromium.launch(headless=True)
+        except Exception as exc:
+            cls.app.stop()
+            raise unittest.SkipTest(f"Chromium is not ready for Playwright: {exc}") from None
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            if getattr(cls, "browser", None) is not None:
+                cls.browser.close()
+            if getattr(cls, "_pw", None) is not None:
+                cls._pw.stop()
+        finally:
+            app = getattr(cls, "app", None)
+            if app is not None:
+                app.stop()
+
+    def setUp(self):
+        self.context = self.browser.new_context(viewport={"width": 1440, "height": 1000}, accept_downloads=True)
+        self.page = self.context.new_page()
+        self.page.set_default_timeout(12000)
+        self.page_errors: list[str] = []
+        self.console_errors: list[str] = []
+        self.page.on("pageerror", lambda error: self.page_errors.append(str(error)))
+        self.page.on("console", self._collect_console_error)
+        self.page.goto(self.base + "/", wait_until="load")
+        self.page.wait_for_selector(".step-link")
+        self.page.wait_for_selector("#previewBody .data-table, #previewBody .preview-banner")
+
+    def _collect_console_error(self, message):
+        if message.type != "error":
+            return
+        text = message.text or ""
+        # Intentional 4xx checks (for example an invalid secret name) log a
+        # browser resource error. Other console errors are test failures.
+        if "Failed to load resource" in text or "net::ERR" in text:
+            return
+        self.console_errors.append(text)
+
+    def tearDown(self):
+        try:
+            self.context.close()
+        finally:
+            self.assertEqual(self.page_errors, [], f"Uncaught page errors: {self.page_errors}")
+            self.assertEqual(self.console_errors, [], f"Console errors: {self.console_errors}")
+
+    # -- helpers ---------------------------------------------------------
+
+    def abs_path(self, display: str) -> Path:
+        path = Path(display)
+        return path if path.is_absolute() else self.home / path
+
+    def wait_text(self, selector: str, text: str, timeout: int = 12000):
+        self.page.wait_for_function(
+            "(args) => { const el = document.querySelector(args.selector); return !!el && (el.textContent || '').includes(args.text); }",
+            arg={"selector": selector, "text": text},
+            timeout=timeout,
+        )
+
+    def close_modal(self):
+        self.page.locator("#modalRoot [data-action='modal-close']").first.click()
+        self.page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+    def open_via_api(self, relative_path: str):
+        self.page.evaluate(
+            """async (path) => {
+                const data = await postJson('/api/project/open', { path });
+                adoptState(data, { selectDefault: true });
+            }""",
+            relative_path,
+        )
+        self.page.wait_for_selector(".step-link")
+        self.page.wait_for_timeout(250)
+
+    def open_saved_copy(self, path: str, name: str | None = None):
+        self.page.evaluate(
+            """async ({ path, name }) => {
+                const data = await api('/api/state');
+                const project = data.project;
+                if (name) project.name = name;
+                const saved = await postJson('/api/project/save', { project, path });
+                const opened = await postJson('/api/project/open', { path: saved.path });
+                adoptState(opened, { selectDefault: false });
+            }""",
+            {"path": path, "name": name},
+        )
+        self.page.wait_for_selector(".step-link")
+        self.wait_text("#projectPathText", path.split("/")[-1])
+        self.page.wait_for_timeout(250)
+
+    def select_step(self, name: str):
+        self.page.locator(".step-link", has_text=name).first.click()
+        self.page.wait_for_timeout(150)
+
+    def wait_for_file(self, path: Path, timeout: float = 5.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if path.is_file():
+                return
+            time.sleep(0.05)
+        self.assertTrue(path.is_file(), f"File was not created: {path}")
+
+    def wait_modal_open(self):
+        self.page.wait_for_selector("#modalRoot .modal[role='dialog']")
+
+    # -- tests -----------------------------------------------------------
+
+    def test_secrets_modal_add_hide_value_and_delete(self):
+        page = self.page
+        name = "UI_FOLLOWUP_SECRET"
+        value = "super-secret-browser-value-9x7"
+        with page.expect_response(
+            lambda r: "/api/secrets" in r.url and r.request.method == "GET"
+        ) as initial_info:
+            page.click("#secretsBtn")
+        self.assertEqual(initial_info.value.status, 200)
+        page.wait_for_selector("#secretName")
+        self.wait_modal_open()
+        self.assertIn("Secrets", page.inner_text("#modalRoot"))
+        self.assertIn("Local secret file", page.inner_text("#modalRoot"))
+
+        # An invalid name returns HTTP 400 and shows an error, but keeps the modal usable.
+        page.fill("#secretName", "9 bad name")
+        page.fill("#secretValue", value)
+        with page.expect_response(
+            lambda r: "/api/secrets/set" in r.url and r.request.method == "POST"
+        ) as bad_info:
+            page.click("#secretSave")
+        self.assertEqual(bad_info.value.status, 400)
+        self.assertNotIn(value, bad_info.value.text())
+        page.wait_for_selector("#modalRoot .callout.warn")
+        self.assertIn("Secret names", page.inner_text("#modalRoot .callout.warn"))
+        self.assertIsNotNone(page.query_selector("#secretSave"))
+
+        page.fill("#secretName", name)
+        page.fill("#secretValue", value)
+        with page.expect_response(
+            lambda r: "/api/secrets/set" in r.url and r.request.method == "POST"
+        ) as set_info:
+            page.click("#secretSave")
+        set_response = set_info.value
+        self.assertEqual(set_response.status, 200)
+        self.assertNotIn(value, set_response.text())
+        payload = json.loads(set_response.request.post_data or "{}")
+        self.assertEqual(payload.get("name"), name)
+        self.assertEqual(payload.get("value"), value)
+
+        page.wait_for_selector(".secret-row-name")
+        self.wait_text(".secret-row-name", name)
+        row_text = page.locator(".secret-row").filter(has_text=name).inner_text()
+        self.assertIn("Stored", row_text)
+        self.assertIn("Local file", row_text)
+        modal_html = page.inner_html("#modalRoot")
+        self.assertNotIn(value, modal_html)
+        self.assertNotIn(value, page.inner_text("body"))
+        self.assertEqual(page.input_value("#secretValue"), "")
+
+        # Closing and reopening reloads the list; no response contains the value.
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "secretsBtn")
+        with page.expect_response(
+            lambda r: "/api/secrets" in r.url and r.request.method == "GET"
+        ) as reopen_info:
+            page.click("#secretsBtn")
+        self.assertEqual(reopen_info.value.status, 200)
+        self.assertNotIn(value, reopen_info.value.text())
+        page.wait_for_selector(".secret-row-name")
+        self.wait_text(".secret-row-name", name)
+        self.assertNotIn(value, page.inner_html("#modalRoot"))
+
+        with page.expect_response(
+            lambda r: "/api/secrets/delete" in r.url and r.request.method == "POST"
+        ) as delete_info:
+            page.locator(f".secret-row [data-action='secret-delete'][data-name='{name}']").click()
+        self.assertEqual(delete_info.value.status, 200)
+        self.assertNotIn(value, delete_info.value.text())
+        page.wait_for_function(
+            "(name) => !Array.from(document.querySelectorAll('.secret-row-name')).some((el) => el.textContent === name)",
+            arg=name,
+        )
+        self.wait_text("#toastRoot", "deleted")
+        self.close_modal()
+
+    def test_schedule_daily_weekly_alerts_and_upcoming_times(self):
+        page = self.page
+        self.open_saved_copy("projects/ui_followup_schedule.pymorph", "UI Schedule Test")
+        page.click("#historyBtn")
+        page.wait_for_selector("#histScheduleSave")
+        self.assertEqual(
+            page.eval_on_selector_all("#scheduleMissedPolicy option", "els => els.map(el => el.value)"),
+            ["skip", "run_once"],
+        )
+        page.check("#histScheduleEnabled")
+        page.select_option("#scheduleMode", "daily")
+        page.wait_for_selector("#scheduleTimeBlock:not([hidden])")
+        page.fill("#scheduleTimeOfDay", "07:30")
+        page.fill("#scheduleTimezone", "Europe/Berlin")
+        page.select_option("#scheduleAlertFormat", "slack")
+        page.wait_for_selector("#scheduleWebhookBlock:not([hidden])")
+        page.fill("#scheduleWebhook", "https://example.test/slack-hook")
+        page.fill("#scheduleAlertRetries", "3")
+        page.check("#scheduleAlertOnSuccess")
+
+        with page.expect_response(
+            lambda r: "/api/schedule" in r.url and r.request.method == "POST"
+        ) as daily_info:
+            page.click("#histScheduleSave")
+        daily_response = daily_info.value
+        self.assertEqual(daily_response.status, 200)
+        daily_payload = json.loads(daily_response.request.post_data or "{}")
+        self.assertEqual(daily_payload.get("schedule_mode"), "daily")
+        self.assertEqual(daily_payload.get("time_of_day"), "07:30")
+        self.assertEqual(daily_payload.get("timezone"), "Europe/Berlin")
+        self.assertEqual(daily_payload.get("alert_format"), "slack")
+        self.assertEqual(daily_payload.get("alert_webhook"), "https://example.test/slack-hook")
+        self.assertEqual(daily_payload.get("alert_retries"), 3)
+        self.assertTrue(daily_payload.get("alert_on_success"))
+        self.assertTrue(daily_payload.get("enabled"))
+        daily_data = daily_response.json()
+        self.assertEqual(daily_data.get("schedule_mode"), "daily")
+        self.assertIsInstance(daily_data.get("upcoming"), list)
+        self.assertEqual(len(daily_data["upcoming"]), 5)
+        for value in daily_data["upcoming"]:
+            self.assertRegex(value, r"^\d{4}-\d{2}-\d{2}T")
+        page.wait_for_selector("#scheduleUpcoming li")
+        self.assertEqual(page.locator("#scheduleUpcoming li").count(), 5)
+        self.wait_text("#toastRoot", "Schedule saved")
+
+        # Switch to weekly + email alerts on the same saved schedule.
+        page.select_option("#scheduleMode", "weekly")
+        page.wait_for_selector("#scheduleWeekdaysBlock:not([hidden])")
+        self.assertEqual(page.locator(".schedule-weekday").count(), 7)
+        self.assertTrue(page.is_checked("input[data-weekday='4']"))
+        page.uncheck("input[data-weekday='4']")
+        page.select_option("#scheduleAlertFormat", "email")
+        page.wait_for_selector("#scheduleEmailBlock:not([hidden])")
+        self.assertTrue(page.locator("#scheduleWebhookBlock").is_hidden())
+        page.fill("#scheduleAlertEmail", "ops@example.com")
+        with page.expect_response(
+            lambda r: "/api/schedule" in r.url and r.request.method == "POST"
+        ) as weekly_info:
+            page.click("#histScheduleSave")
+        weekly_response = weekly_info.value
+        self.assertEqual(weekly_response.status, 200)
+        weekly_payload = json.loads(weekly_response.request.post_data or "{}")
+        self.assertEqual(weekly_payload.get("schedule_mode"), "weekly")
+        self.assertEqual(weekly_payload.get("weekdays"), [0, 1, 2, 3])
+        self.assertEqual(weekly_payload.get("time_of_day"), "07:30")
+        self.assertEqual(weekly_payload.get("timezone"), "Europe/Berlin")
+        self.assertEqual(weekly_payload.get("alert_format"), "email")
+        self.assertEqual(weekly_payload.get("alert_email"), "ops@example.com")
+        weekly_data = weekly_response.json()
+        self.assertEqual(weekly_data.get("schedule_mode"), "weekly")
+        self.assertEqual(weekly_data.get("weekdays"), [0, 1, 2, 3])
+        self.assertEqual(len(weekly_data.get("upcoming") or []), 5)
+        page.wait_for_selector("#scheduleUpcoming li")
+        self.assertEqual(page.locator("#scheduleUpcoming li").count(), 5)
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+    def test_project_bundle_workflow_docs_and_backup_compare(self):
+        page = self.page
+        project_path = "projects/ui_followup_share.pymorph"
+        self.open_saved_copy(project_path, "Share Test A")
+
+        # Make a visible change so the next save creates a backup with a diff.
+        before = page.locator(".step-link").count()
+        self.select_step("Keep paid orders")
+        page.click("#duplicateStepBtn")
+        page.wait_for_function("(count) => document.querySelectorAll('.step-link').length === count + 1", arg=before)
+        page.fill("#projectNameInput", "Share Test B")
+        with page.expect_response(
+            lambda r: "/api/project/save" in r.url and r.request.method == "POST"
+        ) as save_info:
+            page.click("#saveBtn")
+        self.assertEqual(save_info.value.status, 200)
+
+        page.click("#projectOverviewBtn")
+        page.wait_for_selector("#backupsSection .compare-backup-btn")
+        self.assertEqual(page.locator("#backupsSection .compare-backup-btn").count() >= 1, True)
+        with page.expect_response(
+            lambda r: "/api/backups/compare" in r.url and r.request.method == "POST"
+        ) as compare_info:
+            page.locator("#backupsSection .compare-backup-btn").first.click()
+        self.assertEqual(compare_info.value.status, 200)
+        compare_data = compare_info.value.json()
+        self.assertFalse(compare_data.get("identical"))
+        page.wait_for_selector("#modalRoot .backup-diff-section")
+        modal_text = page.inner_text("#modalRoot")
+        self.assertIn("Compare backup", modal_text)
+        self.assertIn("Steps added", modal_text)
+        self.assertIn("Keep paid orders copy", modal_text)
+        self.assertIn("Project details", modal_text)
+        self.assertIn("Share Test B", modal_text)
+        self.assertIn("Share Test A", modal_text)
+        self.close_modal()
+
+        # Export the project bundle from the Project overview.
+        self.wait_text("#projectOverviewBtn", "Project overview")
+        page.wait_for_selector("#exportBundleBtn")
+        page.click("#exportBundleBtn")
+        page.wait_for_selector("#bundleExportConfirm")
+        with page.expect_response(
+            lambda r: "/api/bundle/export" in r.url and r.request.method == "POST"
+        ) as bundle_info:
+            page.click("#bundleExportConfirm")
+        bundle_response = bundle_info.value
+        self.assertEqual(bundle_response.status, 200)
+        bundle_data = bundle_response.json()
+        bundle_path = self.abs_path(bundle_data["path"])
+        self.wait_for_file(bundle_path)
+        self.assertEqual(bundle_path.name, "ui_followup_share-bundle.zip")
+        with zipfile.ZipFile(bundle_path) as archive:
+            names = archive.namelist()
+            self.assertIn("manifest.json", names)
+            self.assertIn("project.pymorph", names)
+            manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
+            self.assertEqual(manifest.get("format"), "pymorph-bundle")
+            self.assertEqual(manifest.get("project_name"), "Share Test B")
+            self.assertNotIn(".env", " ".join(names))
+        self.wait_text("#toastRoot", "Bundle saved")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+        # Export the workflow guide.
+        page.wait_for_selector("#exportWorkflowDocsBtn")
+        page.click("#exportWorkflowDocsBtn")
+        page.wait_for_selector("#workflowDocsConfirm")
+        with page.expect_response(
+            lambda r: "/api/workflow-docs" in r.url and r.request.method == "POST"
+        ) as docs_info:
+            page.click("#workflowDocsConfirm")
+        docs_response = docs_info.value
+        self.assertEqual(docs_response.status, 200)
+        docs_path = self.abs_path(docs_response.json()["path"])
+        self.wait_for_file(docs_path)
+        self.assertEqual(docs_path.name, "Share-Test-B-workflow.md")
+        docs_text = docs_path.read_text(encoding="utf-8")
+        self.assertIn("Share Test B", docs_text)
+        self.assertIn("Keep paid orders", docs_text)
+        self.wait_text("#toastRoot", "Workflow guide saved")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+        # Import the bundle through the modal; it opens the imported copy.
+        page.wait_for_selector("#importBundleBtn")
+        page.click("#importBundleBtn")
+        page.wait_for_selector("#bundleImportPath")
+        self.assertNotEqual(page.input_value("#bundleImportDest").strip(), "")
+        page.fill("#bundleImportPath", bundle_data["path"])
+        with page.expect_response(
+            lambda r: "/api/bundle/import" in r.url and r.request.method == "POST"
+        ) as import_info:
+            page.click("#bundleImportConfirm")
+        import_response = import_info.value
+        self.assertEqual(import_response.status, 200)
+        import_data = import_response.json()
+        self.assertEqual(import_data.get("name"), "Share Test B")
+        self.assertTrue(self.abs_path(import_data["project_path"]).is_file())
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.wait_text("#toastRoot", "Imported")
+        page.wait_for_function(
+            "() => document.querySelector('#projectNameInput')?.value === 'Share Test B'"
+        )
+
+    def test_canvas_zoom_layout_multiselect_and_keyboard(self):
+        page = self.page
+        self.open_saved_copy("projects/ui_followup_canvas.pymorph", "Canvas Test")
+        self.assertEqual(page.inner_text("#flowZoomValue").strip(), "100%")
+        page.click("#flowZoomInBtn")
+        self.assertEqual(page.inner_text("#flowZoomValue").strip(), "110%")
+        self.assertEqual(page.eval_on_selector("#flowTrack", "el => el.style.zoom"), "1.1")
+        page.click("#flowZoomOutBtn")
+        page.click("#flowZoomOutBtn")
+        self.assertEqual(page.inner_text("#flowZoomValue").strip(), "90%")
+        page.click("#flowZoomFitBtn")
+        fit_text = page.inner_text("#flowZoomValue").strip()
+        self.assertRegex(fit_text, r"^\d+%$")
+        fit_value = int(fit_text.rstrip("%"))
+        self.assertGreaterEqual(fit_value, 50)
+        self.assertLessEqual(fit_value, 115)
+
+        page.click("#flowAutoLayoutBtn")
+        self.assertEqual(page.get_attribute("#flowAutoLayoutBtn", "aria-pressed"), "true")
+        self.assertIsNotNone(page.query_selector("#flowTrack.flow-compact"))
+        page.click("#flowAutoLayoutBtn")
+        self.assertEqual(page.get_attribute("#flowAutoLayoutBtn", "aria-pressed"), "false")
+        self.assertIsNone(page.query_selector("#flowTrack.flow-compact"))
+
+        initial_steps = page.locator(".step-link").count()
+        page.locator(".step-link").nth(0).click()
+        page.locator(".step-link").nth(1).click(modifiers=["Control"])
+        page.wait_for_selector(".multi-select-panel")
+        self.assertIn("2 steps selected", page.inner_text("#inspectorHead"))
+        self.assertEqual(page.locator(".step-link.is-multiselected").count(), 2)
+        page.wait_for_selector("#flowSelectionCount:not([hidden])")
+        self.assertEqual(page.inner_text("#flowSelectionCount").strip(), "2 selected")
+        self.assertEqual(page.get_attribute("#flowSelectionCount", "aria-live"), "polite")
+
+        page.click("[data-action='multi-duplicate']")
+        page.wait_for_function(
+            "(count) => document.querySelectorAll('.step-link').length === count + 2", arg=initial_steps
+        )
+        self.wait_text("#toastRoot", "Duplicated 2 steps")
+        page.click("#undoBtn")
+        page.wait_for_function(
+            "(count) => document.querySelectorAll('.step-link').length === count", arg=initial_steps
+        )
+
+        page.locator(".step-link").nth(0).click()
+        page.locator(".step-link").nth(1).click(modifiers=["Shift"])
+        page.wait_for_selector(".multi-select-panel")
+        page.click("[data-action='multi-toggle']")
+        page.wait_for_function("() => document.querySelectorAll('.step-link.is-disabled').length === 2")
+        self.wait_text("#toastRoot", "Turned off")
+        page.click("#undoBtn")
+        page.wait_for_function("() => document.querySelectorAll('.step-link.is-disabled').length === 0")
+
+        page.locator(".step-link").nth(0).click()
+        page.locator(".step-link").nth(1).click(modifiers=["Control"])
+        page.wait_for_selector(".multi-select-panel")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('.multi-select-panel')")
+        self.assertTrue(page.locator("#flowSelectionCount").is_hidden())
+
+        # Keyboard selection on a flow card and on a sidebar step.
+        card = page.locator(".flow-card").nth(0)
+        card.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".flow-card.is-selected")
+        selected_card = page.locator(".flow-card.is-selected").first
+        self.assertEqual(selected_card.get_attribute("aria-pressed"), "true")
+        self.assertEqual(page.locator(".flow-card.is-selected").count(), 1)
+        link = page.locator(".step-link").nth(2)
+        link.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function(
+            "() => document.querySelectorAll('.step-link.is-selected').length === 1"
+        )
+        self.assertTrue(page.locator(".step-link").nth(2).evaluate("el => el.classList.contains('is-selected')"))
+
+    def test_new_step_settings_controls(self):
+        page = self.page
+        self.open_via_api("examples/tutorials/07_api_load_send.pymorph")
+        self.select_step("Load orders from API")
+        page.wait_for_selector("#apiTimeout")
+        self.assertIsNotNone(page.query_selector("#apiRetries"))
+        self.assertIsNotNone(page.query_selector("#apiRetryBackoff"))
+        page.fill("#apiTimeout", "25")
+        page.fill("#apiRetries", "2")
+        page.fill("#apiRetryBackoff", "1.5")
+        page.select_option("#apiPagination", "page")
+        page.wait_for_selector("#apiResume")
+        page.check("#apiResume")
+        api_config = page.evaluate(
+            "() => state.project.steps.find((step) => step.name === 'Load orders from API').config"
+        )
+        self.assertEqual(api_config.get("timeout"), 25)
+        self.assertEqual(api_config.get("retries"), 2)
+        self.assertEqual(api_config.get("retry_backoff"), 1.5)
+        self.assertTrue(api_config.get("resume"))
+        self.assertEqual(api_config.get("pagination"), "page")
+
+        self.select_step("Send summary to API")
+        page.wait_for_selector("#apiExportTimeout")
+        self.assertIsNotNone(page.query_selector("#apiExportRetries"))
+        self.assertIsNotNone(page.query_selector("#apiExportRetryBackoff"))
+        page.fill("#apiExportRetries", "1")
+        self.assertEqual(
+            page.evaluate(
+                "() => state.project.steps.find((step) => step.name === 'Send summary to API').config.retries"
+            ),
+            1,
+        )
+
+        self.select_step("Export 07_api_summary.csv")
+        page.wait_for_selector("#exportPath")
+        inspector_text = page.inner_text("#inspectorScroll")
+        self.assertIn("s3://bucket/key.csv", inspector_text)
+        self.assertIn("sftp://user@host/path.csv", inspector_text)
+
+        # Add a Remove duplicates step and switch it to fuzzy matching.
+        page.click("#sidebarAddBtn")
+        page.wait_for_selector("#modalRoot [data-type='dedupe']")
+        page.click("#modalRoot [data-type='dedupe']")
+        page.wait_for_selector("#dedupeMatch")
+        page.select_option("#dedupeMatch", "fuzzy")
+        page.wait_for_selector("#dedupeThreshold")
+        self.assertIsNotNone(page.query_selector("#dedupeNormalize"))
+        self.assertTrue(page.is_checked("#dedupeNormalize"))
+        page.fill("#dedupeThreshold", "0.9")
+        dedupe_config = page.evaluate(
+            "() => state.project.steps.find((step) => step.type === 'dedupe').config"
+        )
+        self.assertEqual(dedupe_config.get("match"), "fuzzy")
+        self.assertEqual(dedupe_config.get("threshold"), 0.9)
+
+        # Add a Check data step and switch to regex and reference rules.
+        page.click("#sidebarAddBtn")
+        page.wait_for_selector("#modalRoot [data-type='check']")
+        page.click("#modalRoot [data-type='check']")
+        page.wait_for_selector("#checkRuleType-0")
+        page.click("[data-action='add-check-rule']")
+        page.wait_for_selector("#checkRuleType-1")
+        page.select_option("#checkRuleType-0", "regex")
+        page.wait_for_selector("#checkRulePattern-0")
+        self.assertIsNotNone(page.query_selector("#checkRuleRegexMode-0"))
+        self.assertIsNotNone(page.query_selector("#checkRuleRegexAllowEmpty-0"))
+        page.select_option("#checkRuleType-1", "reference")
+        page.wait_for_selector("#checkRuleOtherStep-1")
+        self.assertIsNotNone(page.query_selector("#checkRuleOtherColumn-1"))
+        self.assertIsNotNone(page.query_selector("#checkRuleRefAllowEmpty-1"))
+        other_options = page.eval_on_selector_all(
+            "#checkRuleOtherStep-1 option", "els => els.map(el => el.value).filter(Boolean)"
+        )
+        self.assertGreaterEqual(len(other_options), 1)
+        check_config = page.evaluate(
+            "() => { const steps = state.project.steps.filter((step) => step.type === 'check'); return steps[steps.length - 1].config.checks; }"
+        )
+        self.assertEqual(check_config[0].get("type"), "regex")
+        self.assertEqual(check_config[1].get("type"), "reference")
+        self.assertTrue(other_options[0] in page.eval_on_selector_all("#checkRuleOtherStep-1 option", "els => els.map(el => el.value)"))
+
+        # Add a Plugin step, add a parameter, and check the config updates.
+        page.click("#sidebarAddBtn")
+        page.wait_for_selector("#modalRoot [data-type='plugin']")
+        page.click("#modalRoot [data-type='plugin']")
+        page.wait_for_selector("#pluginPath")
+        page.wait_for_selector("#pluginFunction")
+        self.assertEqual(page.input_value("#pluginFunction"), "transform")
+        self.assertIn("transform(table, params)", page.inner_text("#inspectorScroll"))
+        page.click("[data-action='plugin-add-param']")
+        page.wait_for_selector("[data-plugin-param-key]")
+        page.fill("[data-plugin-param-key]", "label")
+        page.fill("[data-plugin-param-value]", "High")
+        plugin_config = page.evaluate(
+            "() => state.project.steps.find((step) => step.type === 'plugin').config"
+        )
+        self.assertEqual(plugin_config.get("params"), {"label": "High"})
+
+        # Database export upsert mode shows key and update column pickers.
+        self.open_via_api("examples/tutorials/05_files_formats_sqlite.pymorph")
+        self.select_step("Save customer_report table")
+        page.wait_for_selector("#dbExportMode")
+        page.select_option("#dbExportMode", "upsert")
+        page.wait_for_function(
+            "() => { const sb = document.querySelector('#inspectorScroll'); return !!sb && sb.innerText.includes('Key columns'); }"
+        )
+        self.assertGreater(page.locator(".upsert-key-check").count(), 0)
+        self.assertEqual(
+            page.evaluate(
+                "() => state.project.steps.find((step) => step.type === 'db_export').config.mode"
+            ),
+            "upsert",
+        )
+
+    def test_accessibility_modal_focus_contrast_and_css(self):
+        page = self.page
+
+        def field_issues(root_selector: str):
+            return page.evaluate(
+                """(rootSelector) => {
+                    const root = document.querySelector(rootSelector) || document.body;
+                    const visible = (el) => {
+                        if (!el.getClientRects || !el.getClientRects().length) return false;
+                        const style = getComputedStyle(el);
+                        return style.visibility !== 'hidden' && style.display !== 'none';
+                    };
+                    const issues = [];
+                    for (const btn of root.querySelectorAll('button, [role="button"]')) {
+                        if (btn.disabled || !visible(btn)) continue;
+                        const name = (btn.getAttribute('aria-label') || btn.getAttribute('aria-labelledby') || btn.getAttribute('title') || btn.innerText || btn.textContent || '').trim();
+                        if (!name) issues.push('button without name: ' + btn.outerHTML.slice(0, 140));
+                    }
+                    for (const el of root.querySelectorAll('input, select, textarea')) {
+                        const type = String(el.getAttribute('type') || '').toLowerCase();
+                        if (type === 'hidden' || el.hidden || !visible(el)) continue;
+                        const labelledBy = el.getAttribute('aria-labelledby');
+                        const byId = el.id ? document.querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(el.id) : el.id) + '"]') : null;
+                        const ok = el.getAttribute('aria-label') || labelledBy || (labelledBy && document.getElementById(labelledBy)) || el.getAttribute('title') || el.closest('label') || byId;
+                        if (!ok) issues.push('field without label: ' + el.outerHTML.slice(0, 140));
+                    }
+                    return issues;
+                }""",
+                root_selector,
+            )
+
+        def dialog_attr_issues():
+            return page.evaluate(
+                """() => {
+                    const dialog = document.querySelector('#modalRoot .modal');
+                    if (!dialog) return ['no modal dialog'];
+                    const issues = [];
+                    if (dialog.getAttribute('role') !== 'dialog') issues.push('modal role is not dialog');
+                    if (dialog.getAttribute('aria-modal') !== 'true') issues.push('modal is not aria-modal');
+                    if (!(dialog.getAttribute('aria-label') || dialog.getAttribute('aria-labelledby'))) issues.push('modal has no accessible name');
+                    return issues;
+                }"""
+            )
+
+        def assert_focus_trapped():
+            inside = page.evaluate(
+                """() => {
+                    const modal = document.querySelector('#modalRoot .modal');
+                    if (!modal) return false;
+                    return modal.contains(document.activeElement);
+                }"""
+            )
+            self.assertTrue(inside, "Focus left the modal")
+            for _ in range(28):
+                page.keyboard.press("Tab")
+                self.assertTrue(
+                    page.evaluate(
+                        "() => !!document.querySelector('#modalRoot .modal') && document.querySelector('#modalRoot .modal').contains(document.activeElement)"
+                    ),
+                    "Tab moved focus outside the modal",
+                )
+            for _ in range(4):
+                page.keyboard.press("Shift+Tab")
+                self.assertTrue(
+                    page.evaluate(
+                        "() => !!document.querySelector('#modalRoot .modal') && document.querySelector('#modalRoot .modal').contains(document.activeElement)"
+                    ),
+                    "Shift+Tab moved focus outside the modal",
+                )
+
+        # Main workspace.
+        self.assertEqual(field_issues("#app"), [], "Main workspace accessibility issues")
+        self.assertEqual(
+            page.get_attribute("#flowZoomValue", "aria-live"), "polite"
+        )
+
+        # History modal on a saved project.
+        self.open_saved_copy("projects/ui_followup_a11y.pymorph", "A11y Test")
+        page.click("#historyBtn")
+        page.wait_for_selector("#histScheduleSave")
+        self.wait_modal_open()
+        self.assertEqual(dialog_attr_issues(), [])
+        self.assertEqual(field_issues("#modalRoot .modal"), [], "History modal accessibility issues")
+        self.page.wait_for_timeout(100)
+        page.locator("#scheduleMode").focus()
+        assert_focus_trapped()
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "historyBtn")
+
+        # Secrets modal.
+        page.click("#secretsBtn")
+        page.wait_for_selector("#secretName")
+        self.assertEqual(dialog_attr_issues(), [])
+        self.assertEqual(field_issues("#modalRoot .modal"), [], "Secrets modal accessibility issues")
+        page.locator("#secretsBtn").focus()
+        page.locator("#secretName").focus()
+        assert_focus_trapped()
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "secretsBtn")
+
+        # Add step modal.
+        page.click("#sidebarAddBtn")
+        page.wait_for_selector("#modalRoot [data-type='plugin']")
+        self.assertEqual(dialog_attr_issues(), [])
+        self.assertEqual(field_issues("#modalRoot .modal"), [], "Add step modal accessibility issues")
+        assert_focus_trapped()
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "sidebarAddBtn")
+
+        # Project overview and its export bundle modal.
+        page.click("#projectOverviewBtn")
+        page.wait_for_selector("#exportBundleBtn")
+        page.wait_for_selector("#backupsSection .backup-row, #backupsList .field-hint")
+        self.assertEqual(field_issues("#app"), [], "Project overview accessibility issues")
+        page.click("#exportBundleBtn")
+        page.wait_for_selector("#bundleExportConfirm")
+        self.assertEqual(dialog_attr_issues(), [])
+        self.assertEqual(field_issues("#modalRoot .modal"), [], "Export bundle modal accessibility issues")
+        assert_focus_trapped()
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "exportBundleBtn")
+
+        # Backup compare modal (needs a backup: save twice with a change).
+        page.wait_for_selector("#exportBundleBtn")
+        page.fill("#projectNameInput", "A11y Test B")
+        with page.expect_response(lambda r: "/api/project/save" in r.url and r.request.method == "POST"):
+            page.click("#saveBtn")
+        page.wait_for_timeout(200)
+        page.click("#projectOverviewBtn")
+        page.wait_for_selector("#backupsSection .compare-backup-btn")
+        with page.expect_response(lambda r: "/api/backups/compare" in r.url and r.request.method == "POST"):
+            page.locator("#backupsSection .compare-backup-btn").first.click()
+        page.wait_for_function("() => document.querySelector('#modalRoot .modal')?.innerText.includes('Compare backup') && !document.querySelector('#modalRoot .loading-pane')")
+        self.assertEqual(dialog_attr_issues(), [])
+        self.assertEqual(field_issues("#modalRoot .modal"), [], "Compare backup modal accessibility issues")
+        page.locator("#modalRoot .modal .modal-foot .btn-primary").focus()
+        assert_focus_trapped()
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.assertNotEqual(page.evaluate("() => document.activeElement === document.body"), True)
+
+        # High contrast toggle: visual change, aria-pressed, persistence across reload.
+        page.evaluate("() => localStorage.removeItem('pymorph:contrast')")
+        page.click("#contrastBtn")
+        page.wait_for_function("() => document.body.classList.contains('high-contrast')")
+        self.assertEqual(page.get_attribute("#contrastBtn", "aria-pressed"), "true")
+        sidebar_bg = page.eval_on_selector(".sidebar", "el => getComputedStyle(el).backgroundColor")
+        self.assertEqual(sidebar_bg, "rgb(0, 0, 0)")
+        page.reload(wait_until="load")
+        page.wait_for_selector(".step-link")
+        self.assertTrue(page.evaluate("() => document.body.classList.contains('high-contrast')"))
+        self.assertEqual(page.get_attribute("#contrastBtn", "aria-pressed"), "true")
+        page.click("#contrastBtn")
+        page.wait_for_function("() => !document.body.classList.contains('high-contrast')")
+        self.assertEqual(page.get_attribute("#contrastBtn", "aria-pressed"), "false")
+
+        # CSS accessibility rules exist.
+        css = page.evaluate("() => fetch('/static/app.css').then((response) => response.text())")
+        self.assertIn("prefers-reduced-motion", css)
+        self.assertIn(":focus-visible", css)
+        self.assertIn("high-contrast", css)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "name": "Tutorial 06 - Incremental Load and Top N",
+  "description": "Load only newer rows with an incremental watermark, keep the last update of each order, calculate revenue, keep the top order per region, check the data, and export a CSV file. Preview uses the first watermark but never saves it; Run saves it to .pymorph_state.json. Full instructions: open tutorial/Tutorial-Projects.md in the Tutorials guide.",
+  "steps": [
+    {
+      "id": "t06_source",
+      "type": "source",
+      "name": "Load order updates.csv",
+      "config": {
+        "path": "data/order_updates.csv",
+        "format": "auto",
+        "delimiter": ",",
+        "encoding": "",
+        "sheet": "",
+        "record_path": "",
+        "row_path": "",
+        "flatten": false,
+        "columns": "",
+        "limit": "",
+        "incremental_column": "updated_at",
+        "incremental_initial": "2026-03-05"
+      }
+    },
+    {
+      "id": "t06_dedupe",
+      "type": "dedupe",
+      "name": "Keep last update per order",
+      "config": {
+        "keep": "last",
+        "subset": [
+          "order_id"
+        ]
+      }
+    },
+    {
+      "id": "t06_revenue",
+      "type": "derive",
+      "name": "Calculate revenue",
+      "config": {
+        "column": "revenue",
+        "expression": "round([units] * [unit_price], 2)",
+        "type": "number"
+      }
+    },
+    {
+      "id": "t06_top",
+      "type": "top_n",
+      "name": "Top order per region",
+      "config": {
+        "count": 1,
+        "column": "revenue",
+        "direction": "desc",
+        "group_by": [
+          "region"
+        ]
+      }
+    },
+    {
+      "id": "t06_check",
+      "type": "check",
+      "name": "Check new orders",
+      "config": {
+        "checks": [
+          {
+            "type": "row_count",
+            "op": "gte",
+            "value": 1
+          },
+          {
+            "type": "no_empty",
+            "column": "order_id"
+          },
+          {
+            "type": "no_empty",
+            "column": "revenue"
+          },
+          {
+            "type": "unique",
+            "columns": [
+              "order_id"
+            ]
+          },
+          {
+            "type": "allowed",
+            "column": "region",
+            "values": "North, South, East, West"
+          },
+          {
+            "type": "allowed",
+            "column": "status",
+            "values": "Paid, Refunded, Pending, Cancelled"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t06_sort",
+      "type": "sort",
+      "name": "Sort by revenue",
+      "config": {
+        "keys": [
+          {
+            "column": "revenue",
+            "direction": "desc"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t06_export",
+      "type": "export",
+      "name": "Export 06_new_orders_top.csv",
+      "config": {
+        "path": "exports/06_new_orders_top.csv",
+        "format": "csv",
+        "delimiter": ",",
+        "auto_export": true
+      }
+    }
+  ]
+}

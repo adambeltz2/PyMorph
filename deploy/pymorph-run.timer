@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the sales PyMorph Studio project every day at 07:00
+
+[Timer]
+# Run every day at 07:00 local time. Change the time or use OnCalendar=daily.
+OnCalendar=*-*-* 07:00:00
+# Run once after a restart if the computer was off at the scheduled time.
+Persistent=true
+Unit=pymorph-run.service
+
+[Install]
+WantedBy=timers.target
