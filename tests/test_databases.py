@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from pymorph.databases import list_connection_tables, load_database, test_connec
 from pymorph.projects import load_project_file, new_project, normalize_project, save_project_file
 from pymorph.runner import run_project
 from pymorph.table import ProjectError, StepError, Table
+from tests.support import plain_temp_dir
 
 try:  # PostgreSQL integration tests use a temporary embedded server.
     import pgserver  # type: ignore
@@ -410,10 +412,8 @@ class SqliteDatabaseTests(unittest.TestCase):
 class PostgresDatabaseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls._pg_tmp = tempfile.TemporaryDirectory(prefix="pymorph-pg-")
-        # Let pgserver create the data folder: Python 3.12+ temp folders have an owner-only
-        # ACL on Windows that the bundled initdb cannot use.
-        cls.pgdir = str(Path(cls._pg_tmp.name) / "pgdata")
+        cls._pg_tmp = plain_temp_dir("pymorph-pg-")
+        cls.pgdir = str(cls._pg_tmp / "pgdata")
         cls.server = pgserver.get_server(cls.pgdir, cleanup_mode="delete")
         uri = cls.server.get_uri()
         cls.pg_info = conninfo_to_dict(uri)
@@ -437,7 +437,7 @@ class PostgresDatabaseTests(unittest.TestCase):
         try:
             cls.server.cleanup()
         finally:
-            cls._pg_tmp.cleanup()
+            shutil.rmtree(cls._pg_tmp, ignore_errors=True)
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

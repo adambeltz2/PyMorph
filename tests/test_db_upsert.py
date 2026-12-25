@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from unittest import mock
 
 from pymorph.databases import load_database, plan_database_export, upsert_settings, write_database_table
 from pymorph.table import StepError, Table
+from tests.support import plain_temp_dir
 
 try:
     import duckdb  # noqa: F401
@@ -361,10 +363,8 @@ class DuckDbUpsertTests(unittest.TestCase):
 class PostgresUpsertTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls._pg_tmp = tempfile.TemporaryDirectory(prefix="pymorph-pg-upsert-")
-        # Let pgserver create the data folder: Python 3.12+ temp folders have an owner-only
-        # ACL on Windows that the bundled initdb cannot use.
-        cls.pgdir = str(Path(cls._pg_tmp.name) / "pgdata")
+        cls._pg_tmp = plain_temp_dir("pymorph-pg-upsert-")
+        cls.pgdir = str(cls._pg_tmp / "pgdata")
         cls.server = pgserver.get_server(cls.pgdir, cleanup_mode="delete")
         cls.pg_info = conninfo_to_dict(cls.server.get_uri())
 
@@ -373,7 +373,7 @@ class PostgresUpsertTests(unittest.TestCase):
         try:
             cls.server.cleanup()
         finally:
-            cls._pg_tmp.cleanup()
+            shutil.rmtree(cls._pg_tmp, ignore_errors=True)
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

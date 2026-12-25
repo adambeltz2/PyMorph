@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -44,6 +45,23 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
     finally:
         sock.close()
+
+
+def plain_temp_dir(prefix: str) -> Path:
+    """Make a temp folder with the normal permissions of the system temp location.
+
+    Python 3.12+ gives tempfile.mkdtemp folders an owner-only ACL on Windows,
+    and the PostgreSQL initdb bundled with pgserver cannot use such folders.
+    """
+    base = Path(tempfile.gettempdir())
+    for _ in range(20):
+        candidate = base / f"{prefix}{secrets.token_hex(6)}"
+        try:
+            candidate.mkdir()
+        except FileExistsError:
+            continue
+        return candidate
+    raise RuntimeError(f"could not create a temporary folder with prefix {prefix!r}")
 
 
 def wait_for_http(url: str, timeout: float = 20.0, process: Any = None) -> bool:
