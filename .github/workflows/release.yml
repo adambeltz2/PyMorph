@@ -164,6 +164,7 @@ jobs:
       - name: Download the bundles
         uses: actions/download-artifact@v4
         with:
+          pattern: pymorph-studio-*
           path: release-assets
           merge-multiple: true
 

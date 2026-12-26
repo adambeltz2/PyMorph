@@ -172,6 +172,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("refs/tags/v", release["if"])
         release_text = "\n".join(str(step) for step in release["steps"])
         self.assertIn("actions/download-artifact@v4", release_text)
+        download = next(step for step in release["steps"] if step.get("uses") == "actions/download-artifact@v4")
+        self.assertEqual(
+            download["with"]["pattern"],
+            "pymorph-studio-*",
+            "the release job must skip the Docker build cache artifact",
+        )
         self.assertIn("softprops/action-gh-release@v2", release_text)
         publish = next(step for step in release["steps"] if step.get("uses") == "softprops/action-gh-release@v2")
         self.assertIs(publish["with"]["generate_release_notes"], True)
