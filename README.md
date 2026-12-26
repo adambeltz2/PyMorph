@@ -53,6 +53,7 @@ The app opens at <http://127.0.0.1:3000> and opens your default browser. Press C
 ## More
 
 - `pymorph run PROJECT` runs a saved project from the command line. Use `pymorph run --help` for options.
+- `pymorph schedule run` runs saved schedules without the app. `pymorph schedule status` shows the scheduler state and next runs.
 - `pymorph test` runs the syntax checks and regression tests.
 - [CHANGELOG.md](CHANGELOG.md) lists the changes in each version.
 - `deploy/` has samples for running projects without the browser window, and `packaging/` has scripts for a portable app build. See the README in each folder.

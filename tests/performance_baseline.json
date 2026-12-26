@@ -1,0 +1,11 @@
+{
+  "notes": "Generous time limits in seconds for slow computers and CI runners. Update only when the workflow changes on purpose.",
+  "csv_preview_seconds": 20.0,
+  "csv_run_seconds": 25.0,
+  "parquet_preview_seconds": 15.0,
+  "parquet_run_seconds": 20.0,
+  "preview_row_cap": 20000,
+  "preview_rows": 250,
+  "csv_rows": 50000,
+  "parquet_rows": 30000
+}

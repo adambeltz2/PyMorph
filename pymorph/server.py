@@ -34,7 +34,7 @@ from .project_env import read_project_env, write_project_env
 from .projects import DEFAULT_STEP_NAMES, load_project_file, new_project, save_project_file
 from .recent import list_recent, record_recent
 from .runner import run_project
-from .scheduler import SchedulerThread, get_schedule, send_test_alert, set_schedule
+from .scheduler import SchedulerThread, get_schedule, scheduler_status, send_test_alert, set_schedule
 from .secrets import backend_name, delete_secret, describe_secrets, set_secret
 from .sources import DATA_EXTENSIONS
 from .table import MorphError
@@ -416,6 +416,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             raise HttpError(400, "Choose a project to see its schedule.")
         entry = get_schedule(_resolve_app_path(raw_path))
         entry["project_path"] = _display_app_path(entry["project_path"])
+        entry["scheduler"] = scheduler_status()
         self._send_json(200, entry)
 
     def _handle_schedule_set(self) -> None:
@@ -441,6 +442,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             alert_retries=body.get("alert_retries", 2),
         )
         entry["project_path"] = _display_app_path(entry["project_path"])
+        entry["scheduler"] = scheduler_status()
         self._send_json(200, entry)
 
     def _handle_schedule_test(self) -> None:

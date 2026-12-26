@@ -1,5 +1,10 @@
 FROM python:3.12-slim
 
+# Include optional packages in the image, for example:
+#   docker build --build-arg PYMORPH_EXTRAS=cloud,mysql,secrets -t pymorph-studio .
+# Values: cloud (S3 and SFTP), mysql, sqlserver, secrets. Use "all" for every extra.
+ARG PYMORPH_EXTRAS=""
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYMORPH_HOST=0.0.0.0 \
@@ -9,8 +14,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY . .
-RUN python -m pip install --no-cache-dir . \
-    && useradd --create-home --uid 10001 pymorph \
+RUN set -eu; \
+    if [ "$PYMORPH_EXTRAS" = "all" ]; then \
+      python -m pip install --no-cache-dir ".[cloud,mysql,sqlserver,secrets]"; \
+    elif [ -n "$PYMORPH_EXTRAS" ]; then \
+      python -m pip install --no-cache-dir ".[$PYMORPH_EXTRAS]"; \
+    else \
+      python -m pip install --no-cache-dir .; \
+    fi; \
+    useradd --create-home --uid 10001 pymorph \
     && mkdir -p /app/projects /app/.pymorph_data /data \
     && chown -R pymorph:pymorph /app /data
 

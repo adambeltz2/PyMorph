@@ -2,6 +2,21 @@
 
 All notable changes to PyMorph Studio. Versions follow the format `major.minor.patch`.
 
+## Unreleased
+
+### Added
+
+- **Headless scheduler.** `pymorph schedule run` runs saved schedules without the browser and without the web server. It uses the same saved schedules, project run lock, run guard, run history, and alert code as the app. `pymorph schedule run --once` runs due schedules one time and exits; `--interval SECONDS` changes the check interval; `pymorph schedule status` shows the scheduler state and enabled schedules. A scheduler lock stops two schedulers from running the same schedule. The History modal shows **Runs without the app: on** and pauses the app timer while the headless scheduler holds the lock. Added the sample service `deploy/pymorph-scheduler.service`.
+- **Optional packages in builds.** Docker accepts `--build-arg PYMORPH_EXTRAS=cloud,mysql,secrets` (or `all`). `packaging/build_executable.py` accepts `--extras cloud,mysql,secrets` (or `all`) and checks that the matching packages are installed before it builds. `deploy/README.md` and `packaging/README.md` explain both options.
+- **Quality checks in CI.** `ci.yml` adds a `browser` job that runs the Playwright browser tests and fails if a test skips, and a `performance` job that runs the large CSV and Parquet tests against `tests/performance_baseline.json`. The release workflow runs the `live-databases` job and records the live MySQL and SQL Server result in the release notes.
+- **New clip.** `tutorial/clips/05_new_screens.mp4` shows the Secrets screen, the project `.env` editor, project bundles, and Send test alert.
+
+### Changed
+
+- The tutorial and tutorial projects guide cover the headless scheduler, the optional build extras, the new CI jobs, and the new clip. The tutorial test count matches the full suite (491 tests with the dev extras and Chromium), and the tutorial screenshots are refreshed from the current build.
+- `pymorph --help` lists the `pymorph schedule` commands.
+- The roadmap now shows the 0.4.0 release as done and the completed 0.5.0 work.
+
 ## 0.4.0
 
 ### Added

@@ -235,6 +235,9 @@ class BrowserFollowupUITests(unittest.TestCase):
             page.eval_on_selector_all("#scheduleMissedPolicy option", "els => els.map(el => el.value)"),
             ["skip", "run_once"],
         )
+        page.wait_for_selector("#scheduleSchedulerState")
+        self.assertIn("Runs without the app: off", page.inner_text("#scheduleSchedulerState"))
+        self.assertEqual(page.get_attribute("#scheduleSchedulerState", "data-headless"), "false")
         page.check("#histScheduleEnabled")
         page.select_option("#scheduleMode", "daily")
         page.wait_for_selector("#scheduleTimeBlock:not([hidden])")

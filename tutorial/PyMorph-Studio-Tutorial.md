@@ -51,6 +51,7 @@ The full video covers the basics. These short clips in `tutorial/clips/` show ne
 - [02_new_transforms.mp4](clips/02_new_transforms.mp4) - Clean text, Regex extract, Date math, Fill empty values, Rank rows, and Running total.
 - [03_help_and_backups.mp4](clips/03_help_and_backups.mp4) - Help and What's new, project backups, and draft restore.
 - [04_schedule_alerts.mp4](clips/04_schedule_alerts.mp4) - Schedule parameters, the failure webhook, missed-run policy, and turning a step off.
+- [05_new_screens.mp4](clips/05_new_screens.mp4) - The Secrets screen, the project `.env` editor, project bundles, and Send test alert.
 
 Rebuild the clips with `python tutorial_build/build_clips.py` after installing Playwright and ffmpeg.
 
@@ -338,15 +339,15 @@ Run these checks in a terminal in the project folder with the virtual environmen
    [1/3] Python syntax check ... OK
    [2/3] Browser script syntax check ... OK
    [3/3] Regression tests in ...
-   Ran 493 tests in ...
-   OK (skipped=2)
-   Self-test passed. 493 tests ran.
+   Ran 491 tests in ...
+   OK (skipped=3)
+   Self-test passed. 491 tests ran.
    ```
 
    - `[2/3]` says `skipped (node is not installed)` when Node.js is not installed. That is fine; the other checks still run.
    - The live PostgreSQL tests are skipped unless you install the test extra with `python -m pip install -r requirements-dev.txt`.
    - The live MySQL and SQL Server checks in `tests/test_live_services.py` are skipped unless `PYMORPH_TEST_MYSQL_*` or `PYMORPH_TEST_SQLSERVER_*` variables are set (see section 40). The live S3 and SFTP checks run when `boto3`, `paramiko`, and `moto` are installed.
-   - The test count can change as tests are added. The important text is `Self-test passed.` and exit code `0`. On Windows, `echo %errorlevel%` shows the exit code in Command Prompt; `$LASTEXITCODE` shows it in PowerShell; on macOS and Linux use `echo $?`.
+   - The test count can change as tests are added, and the skipped count depends on which optional packages and browsers are installed. The important text is `Self-test passed.` and exit code `0`. On Windows, `echo %errorlevel%` shows the exit code in Command Prompt; `$LASTEXITCODE` shows it in PowerShell; on macOS and Linux use `echo $?`.
 
 4. Start the app:
 
@@ -1021,10 +1022,21 @@ The **Check data** step is a data quality gate. It passes the table through unch
 5. **Upcoming** shows the next five run times in your local time. Click **Save schedule**.
 6. The timer starts while PyMorph Studio is running and checks for due projects every few seconds. A scheduled run uses the **saved** project file, writes exports, database tables, and API requests just like the Run button, and adds a **Schedule** entry to the history. History shows the parameters used and any alert result.
 7. Untick the box and click **Save schedule** to stop the timer.
+8. To run the same saved schedule without the app window, start `pymorph schedule run` (see below). While it runs, **History** shows **Runs without the app: on** and the app timer pauses so the two do not run the same schedule.
 
-### Always-on schedules with Windows Task Scheduler or cron
+### Schedules without the app: headless scheduler, Windows Task Scheduler, or cron
 
-The in-app timer only works while the app is open. For a schedule that runs when the app is closed, ask Windows Task Scheduler, cron, or another scheduler to start the command-line runner. The command exits with code 0 when every step is OK and 1 when a step fails.
+The in-app timer works only while the app is open. Use the **headless scheduler** to run the saved schedules in `.pymorph_data/schedules.json` without the app or the web server:
+
+```bash
+pymorph schedule run            # keep checking for due schedules every 2 seconds
+pymorph schedule run --once     # run due schedules one time and exit
+pymorph schedule status         # show "Runs without the app: on/off" and enabled schedules
+```
+
+The headless scheduler uses the same saved schedules, project run lock, run guard, run history, and alerts as the app. It holds a scheduler lock, so the app shows **Runs without the app: on** and pauses its own timer; a second headless scheduler exits with an error. Use the same `PYMORPH_DATA_DIR` as the app. On Linux, use the sample service `deploy/pymorph-scheduler.service`; see [deploy/README.md](../deploy/README.md).
+
+For a single project at a set time, you can also ask Windows Task Scheduler, systemd, or cron to start the command-line runner. The command exits with code 0 when every step is OK and 1 when a step fails.
 
 Windows Task Scheduler:
 
@@ -1042,8 +1054,8 @@ cron (macOS and Linux):
 
 - **Keep the project saved.** Changes you have not saved in the editor are not seen by scheduled runs.
 - **Parameters.** A scheduled run uses the values saved with the schedule, then the project defaults. A required parameter without a default or saved value makes the scheduled run fail with a clear error in the history.
-- **Prefer one scheduler.** Use either the in-app timer or the system scheduler for the same project, not both.
-- **systemd and Docker.** For Linux, sample service and timer files live in `deploy/` (`pymorph-web.service`, `pymorph-run.service`, `pymorph-run.timer`). See [section 41](#41-operations-schedules-alerts-services-docker-ci-portable-builds-and-checks) and [deploy/README.md](../deploy/README.md).
+- **Prefer one scheduler.** Use the headless scheduler, the in-app timer, or a system scheduler for the same project, not more than one.
+- **systemd and Docker.** For Linux, sample service and timer files live in `deploy/` (`pymorph-web.service`, `pymorph-scheduler.service`, `pymorph-run.service`, `pymorph-run.timer`). See [section 41](#41-operations-schedules-alerts-services-docker-ci-portable-builds-and-checks) and [deploy/README.md](../deploy/README.md).
 
 ## 30. Incremental loads with a saved watermark
 
@@ -1419,21 +1431,32 @@ docker run -d --name pymorph-studio -p 3000:3000 \
   pymorph-studio
 ```
 
-Open `http://127.0.0.1:3000`. The image runs `pymorph --host 0.0.0.0 --port 3000 --no-browser`, has a health check on `/api/health`, and runs as a non-root user. Mount `/app/projects` for saved projects and `/app/.pymorph_data` to keep history, schedules, and locks after the container is recreated. To run one project and exit, use `docker run --rm -v "$PWD/projects:/app/projects" pymorph-studio pymorph run /app/projects/sales.pymorph`. Optional connectors need extra packages in the image; use a small child image with `RUN python -m pip install boto3 pymysql` and so on.
+Open `http://127.0.0.1:3000`. The image runs `pymorph --host 0.0.0.0 --port 3000 --no-browser`, has a health check on `/api/health`, and runs as a non-root user. Mount `/app/projects` for saved projects and `/app/.pymorph_data` to keep history, schedules, and locks after the container is recreated. To run one project and exit, use `docker run --rm -v "$PWD/projects:/app/projects" pymorph-studio pymorph run /app/projects/sales.pymorph`.
+
+To include optional packages in the image, pass the `PYMORPH_EXTRAS` build argument:
+
+```bash
+docker build --build-arg PYMORPH_EXTRAS=cloud,mysql,secrets -t pymorph-studio:extras .
+```
+
+`PYMORPH_EXTRAS` takes a comma-separated list of the extras from `pyproject.toml`: `cloud` (S3 and SFTP: `boto3`, `paramiko`), `mysql` (`pymysql`), `sqlserver` (`pyodbc`), and `secrets` (`keyring`). Use `all` to include every extra. SQL Server also needs the Microsoft ODBC Driver for SQL Server in the image. The image can also run the headless scheduler: `docker run -d --name pymorph-scheduler -v "$PWD/.pymorph_data:/app/.pymorph_data" pymorph-studio pymorph schedule run`.
 
 ### CI test matrix
 
 `.github/workflows/ci.yml` runs on every push and pull request. It tests a matrix of three systems (`ubuntu-latest`, `windows-latest`, `macos-15-intel`) and four Python versions (3.10, 3.11, 3.12, 3.13). Each job installs the package, checks `pymorph --version` and `pymorph --check --port 3987`, checks the browser script syntax with Node.js, checks the start scripts with `bash -n` on macOS and Linux, and runs `pymorph test` (including the browser checks when Playwright and Chromium are available, and the local S3/SFTP live protocol tests when `boto3`, `paramiko`, and `moto` are installed).
 
+Two more jobs show quality results on every pull request: `browser` runs `tests.test_browser_ui` and `tests.test_browser_followups` with Playwright and fails if a test skips, and `performance` runs `tests.test_performance` against the time baseline in `tests/performance_baseline.json`.
+
 The workflow also has a `live-databases` job on `ubuntu-latest`. It starts MySQL 8.4 and SQL Server 2022 service containers, installs `pymysql`, `pyodbc`, and the Microsoft ODBC Driver 18, and runs `tests/test_live_services.py` with the `PYMORPH_TEST_MYSQL_*` and `PYMORPH_TEST_SQLSERVER_*` variables. The job fails when either live database test is skipped. CI cannot be run on this computer; the workflow file is checked by the test suite and the same commands run locally.
 
 ### Release workflow and optional signing
 
-`.github/workflows/release.yml` runs when you push a tag that starts with `v` (for example `v0.4.0`) or when you start it by hand. It has three jobs:
+`.github/workflows/release.yml` runs when you push a tag that starts with `v` (for example `v0.4.0`) or when you start it by hand. It has four jobs:
 
 1. **build-bundles** builds the PyInstaller app on Ubuntu, Windows, and macOS, and uploads `pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, and `pymorph-studio-macos.zip`.
 2. **docker** builds the root `Dockerfile` and pushes it to `ghcr.io/<owner>/<repo>` with the tag name and `latest` on tag pushes. It uses the workflow `GITHUB_TOKEN`.
-3. **release** creates a GitHub Release for the tag and attaches the three bundles. The release notes list the Docker image name and remind you to check signing.
+3. **live-databases** runs the MySQL and SQL Server live tests against service containers, as in CI. The release starts only when this job passes.
+4. **release** creates a GitHub Release for the tag and attaches the three bundles. The release notes record the live MySQL and SQL Server result, list the Docker image name, and remind you to check signing.
 
 Signing is optional. Add these repository secrets to sign the builds:
 
@@ -1458,7 +1481,7 @@ python -m pip install pyinstaller
 python packaging/build_executable.py --clean
 ```
 
-The result is `dist/pymorph-studio/pymorph-studio` (`pymorph-studio.exe` on Windows). Build on each operating system you support. The build is not code-signed by default; Windows SmartScreen and macOS Gatekeeper may warn until you sign it. The release workflow can sign the bundles when signing secrets are set; see [Release workflow and optional signing](#release-workflow-and-optional-signing). More notes are in [packaging/README.md](../packaging/README.md). Users who run the bundled app do not install Python. See also the installer and start-script notes in [section 35](#35-install-as-a-command-and-start-with-one-click).
+The result is `dist/pymorph-studio/pymorph-studio` (`pymorph-studio.exe` on Windows). Build on each operating system you support. To include optional packages, install the matching extra and pass `--extras`, for example `python -m pip install ".[cloud]"` then `python packaging/build_executable.py --clean --extras cloud`. Values: `cloud` (S3 and SFTP), `mysql`, `sqlserver`, `secrets`, or `all`. The build is not code-signed by default; Windows SmartScreen and macOS Gatekeeper may warn until you sign it. The release workflow can sign the bundles when signing secrets are set; see [Release workflow and optional signing](#release-workflow-and-optional-signing). More notes are in [packaging/README.md](../packaging/README.md). Users who run the bundled app do not install Python. See also the installer and start-script notes in [section 35](#35-install-as-a-command-and-start-with-one-click).
 
 ### Check the install with `pymorph --check`
 
@@ -1480,8 +1503,8 @@ It exits with code 0 when every check passes and 1 when a check fails. Fix the f
 
 ### Automated browser tests and performance tests
 
-- **Browser tests:** `tests/test_browser_ui.py` starts a temporary copy of the app and drives the real pages with Playwright: open the demo, preview steps, use preview tools, compare steps, edit expressions, manage groups and notes, restore drafts, check Help, and run templates. `tests/test_browser_followups.py` covers the newer screens and accessibility checks: Secrets, schedule recurrence and alerts, bundles, workflow guide export, backup Compare, canvas zoom and multi-select, new step settings, focus trap, and high contrast. Install the tools with `python -m pip install playwright` and `python -m playwright install chromium`. When Playwright or Chromium is missing, the tests skip with a message. Shared test helpers live in `tests/support.py`.
-- **Performance tests:** `tests/test_performance.py` uses large generated CSV and Parquet files to check that previews stay capped, parsing stays fast, SQL and aggregates work on many rows, and Parquet preview streaming returns the cap. Time limits are generous so slower computers still pass.
+- **Browser tests:** `tests/test_browser_ui.py` starts a temporary copy of the app and drives the real pages with Playwright: open the demo, preview steps, use preview tools, compare steps, edit expressions, manage groups and notes, restore drafts, check Help, and run templates. `tests/test_browser_followups.py` covers the newer screens and accessibility checks: Secrets, schedule recurrence and alerts, bundles, workflow guide export, backup Compare, canvas zoom and multi-select, new step settings, focus trap, and high contrast. Install the tools with `python -m pip install playwright` and `python -m playwright install chromium`. When Playwright or Chromium is missing, the tests skip with a message. Shared test helpers live in `tests/support.py`. The `browser` CI job runs both files on every push and pull request and fails if a test skips.
+- **Performance tests:** `tests/test_performance.py` uses large generated CSV and Parquet files to check that previews stay capped, parsing stays fast, SQL and aggregates work on many rows, and Parquet preview streaming returns the cap. The time limits and row counts are in `tests/performance_baseline.json` and are generous so slower computers still pass. Each test prints its measured time, and the `performance` CI job runs the file on every push and pull request.
 - **Start scripts:** `start-pymorph.bat`, `start-pymorph.command`, and `start-pymorph.sh` start `app.py` from the project folder. They check `.venv` first and do not install packages.
 - Run everything with `pymorph test`.
 
@@ -1489,7 +1512,7 @@ It exits with code 0 when every check passes and 1 when a check fails. Fix the f
 
 ### Daily and weekly schedules with time zones
 
-The in-app schedule now has three modes. Open **History** and look at **Schedule while the app is open**.
+The in-app schedule now has three modes. Open **History** and look at **Schedule while the app is open**. The same saved schedule can run without the app with `pymorph schedule run`. When the headless scheduler is active, **History** shows **Runs without the app: on** and the app timer pauses.
 
 1. Tick **Run this saved project on a timer**.
 2. In **Schedule**, choose **Interval**, **Daily**, or **Weekly**.

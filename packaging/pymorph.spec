@@ -7,11 +7,23 @@ Build on each target operating system with:
 Output: dist/pymorph-studio/ (pymorph-studio or pymorph-studio.exe inside).
 """
 
+import os
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all
 
 ROOT = Path(SPECPATH).resolve().parent
+BUILD_EXTRAS = {
+    part.strip().lower()
+    for part in os.environ.get("PYMORPH_BUILD_EXTRAS", "").split(",")
+    if part.strip()
+}
+EXTRA_PACKAGES = {
+    "cloud": ("boto3", "paramiko"),
+    "mysql": ("pymysql",),
+    "sqlserver": ("pyodbc",),
+    "secrets": ("keyring",),
+}
 
 datas = [
     (str(ROOT / "static"), "static"),
@@ -24,11 +36,18 @@ hiddenimports = [
     "pymorph.server",
     "pymorph.launcher",
     "pymorph.cli",
+    "pymorph.schedule_cli",
     "pymorph.selftest",
     "pymorph.scheduler",
 ]
 
-for package in ("pyarrow", "duckdb", "psycopg", "openpyxl"):
+packages = ["pyarrow", "duckdb", "psycopg", "openpyxl"]
+for extra in sorted(BUILD_EXTRAS):
+    for package in EXTRA_PACKAGES.get(extra, ()):
+        if package not in packages:
+            packages.append(package)
+
+for package in packages:
     try:
         package_datas, package_binaries, package_hidden = collect_all(package)
     except Exception:

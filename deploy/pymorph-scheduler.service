@@ -1,0 +1,14 @@
+[Unit]
+Description=PyMorph Studio headless scheduler
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/path/to/pymorph-studio
+ExecStart=/path/to/pymorph-studio/.venv/bin/pymorph schedule run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -5177,10 +5177,16 @@ function historyModalHtml() {
     const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     const alertFormat = schedule.alert_format || 'json';
     const upcoming = Array.isArray(schedule.upcoming) ? schedule.upcoming : [];
+    const scheduler = schedule.scheduler && typeof schedule.scheduler === 'object' ? schedule.scheduler : {};
+    const headless = !!scheduler.headless;
     const zones = ['UTC', 'Europe/London', 'Europe/Berlin', 'Europe/Paris', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Asia/Tokyo', 'Asia/Singapore', 'Australia/Sydney', 'Pacific/Auckland'];
     const webhookHint = alertFormat === 'slack' ? 'PyMorph posts a Slack message to this incoming webhook URL when a scheduled run fails.' : alertFormat === 'teams' ? 'PyMorph posts a Microsoft Teams MessageCard to this webhook URL when a scheduled run fails.' : 'PyMorph sends a JSON POST to this URL when a scheduled run fails.';
     scheduleBox = `<div class="schedule-box">
       <div class="form-section-row"><span class="form-section-title">Schedule while the app is open</span><span class="count-badge">${schedule.enabled ? 'On' : 'Off'}</span></div>
+      <div class="schedule-scheduler-state" id="scheduleSchedulerState" data-headless="${headless ? 'true' : 'false'}">
+        <strong>Runs without the app: ${headless ? 'on' : 'off'}</strong>
+        <span class="field-hint">${headless ? `The headless scheduler is running (PID ${esc(scheduler.pid || '')}). It runs due schedules, so the app does not run them at the same time.` : 'Start <code>pymorph schedule run</code> in a terminal or service to run schedules when the app is closed.'}</span>
+      </div>
       <div class="schedule-row">
         <div class="form-block"><label class="check-line"><input type="checkbox" id="histScheduleEnabled" class="chk" ${schedule.enabled ? 'checked' : ''}><span>Run this saved project on a timer</span></label></div>
         <button type="button" class="btn btn-primary" id="histScheduleSave">${icon('save', 15)} Save schedule</button>
@@ -5216,7 +5222,7 @@ function historyModalHtml() {
       <div class="schedule-times">
         <strong>Upcoming runs</strong>
         ${upcoming.length ? `<ul class="schedule-upcoming" id="scheduleUpcoming">${upcoming.map((time) => `<li>${esc(formatRunTime(time))}</li>`).join('')}</ul>` : '<p class="field-hint" id="scheduleUpcomingEmpty">Turn the schedule on and save to see the next five run times.</p>'}
-        Last scheduled run: ${esc(formatRunTime(schedule.last_run_at))}<br>Next scheduled run: ${esc(formatRunTime(schedule.next_run_at))}<br>Scheduled runs use the saved project on disk and the parameter values above (or their defaults). They write exports, database tables, and API requests. Keep this app open for the timer. For always-on schedules, use Windows Task Scheduler, a systemd timer, or Docker with <code>pymorph run "path"</code>.
+        Last scheduled run: ${esc(formatRunTime(schedule.last_run_at))}<br>Next scheduled run: ${esc(formatRunTime(schedule.next_run_at))}<br>Scheduled runs use the saved project on disk and the parameter values above (or their defaults). They write exports, database tables, and API requests. Keep this app open for the timer, or start <code>pymorph schedule run</code> to run schedules without the app. For one project at a run time, use Windows Task Scheduler, a systemd timer, or Docker with <code>pymorph run "path"</code>.
       </div>
     </div>`;
   }

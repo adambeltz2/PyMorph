@@ -8,6 +8,7 @@ The scripts in this folder build a one-folder copy of PyMorph Studio with PyInst
 - Python 3.10 or newer on the build computer.
 - The build package: `python -m pip install pyinstaller`
 - The runtime packages installed in the build environment: `python -m pip install .`
+- For optional connectors, install the matching extra in the build environment too, for example `python -m pip install ".[cloud]"`.
 
 ## Build
 
@@ -19,7 +20,14 @@ python -m pip install pyinstaller
 python packaging/build_executable.py --clean
 ```
 
-The build takes a few minutes. The output is in `dist/pymorph-studio/`:
+To include optional packages in the bundle, install the same extra in the build environment and pass `--extras`:
+
+```bash
+python -m pip install ".[cloud]" pyinstaller
+python packaging/build_executable.py --clean --extras cloud
+```
+
+`--extras` takes a comma-separated list: `cloud` (S3 and SFTP: `boto3`, `paramiko`), `mysql` (`pymysql`), `sqlserver` (`pyodbc`), and `secrets` (`keyring`). Use `all` to include every extra. The build stops with a message when a package for an extra is not installed. The build takes a few minutes. The output is in `dist/pymorph-studio/`:
 
 - Windows: `dist\pymorph-studio\pymorph-studio.exe`
 - macOS and Linux: `dist/pymorph-studio/pymorph-studio`
@@ -35,7 +43,7 @@ The app server opens the browser at `http://127.0.0.1:3000`. The bundled app rea
 
 - Build on each operating system you want to support. A build made on Linux runs on Linux, a build made on Windows runs on Windows, and a build made on macOS runs on macOS. Build on the oldest macOS version you plan to support.
 - A local build is not code-signed or notarized. Windows SmartScreen and macOS Gatekeeper may show a warning until you sign the app with your own certificate. The release workflow can sign the bundles when signing secrets are set (see below).
-- The build includes the four required Python packages (`openpyxl`, `psycopg`, `pyarrow`, `duckdb`). Optional connectors (MySQL, SQL Server, S3, SFTP) need extra packages. Install them in the build environment before you build, or use `python -m pip install .` in a virtual environment instead.
+- The build includes the four required Python packages (`openpyxl`, `psycopg`, `pyarrow`, `duckdb`). Optional connectors (MySQL, SQL Server, S3, SFTP) are included when you build with `--extras` (see above). SQL Server also needs the Microsoft ODBC Driver for SQL Server on the computer that runs the app.
 - If the build fails while collecting a package, check the PyInstaller log. Some antivirus tools block PyInstaller output temporarily.
 
 ## Release workflow and signing
@@ -68,6 +76,6 @@ Open `http://127.0.0.1:3987` to check that the browser files and the tutorial lo
 
 ## Related files
 
-- `packaging/pymorph.spec`: PyInstaller spec that collects `static`, `examples`, `tutorial`, `CHANGELOG.md`, and the required packages.
-- `Dockerfile` at the repo root: a smaller server image for Docker.
+- `packaging/pymorph.spec`: PyInstaller spec that collects `static`, `examples`, `tutorial`, `CHANGELOG.md`, the required packages, and the optional packages named in `PYMORPH_BUILD_EXTRAS` (set by `--extras`).
+- `Dockerfile` at the repo root: a smaller server image for Docker. Use `--build-arg PYMORPH_EXTRAS=cloud,mysql,secrets` to include optional packages.
 - `deploy/README.md`: service and timer samples.

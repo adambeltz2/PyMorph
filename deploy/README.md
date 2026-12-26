@@ -53,7 +53,22 @@ systemctl --user start pymorph-run.service   # test one run now
 journalctl --user -u pymorph-run.service -n 50
 ```
 
-Change `OnCalendar` in the timer to change the schedule. For example, `OnCalendar=*-*-* 07:30:00` runs at 07:30, and `OnCalendar=hourly` runs every hour on the hour. Add `--param name=value` to `ExecStart` for project parameters. Keep one scheduler per project: use either this timer or the in-app schedule, not both.
+Change `OnCalendar` in the timer to change the schedule. For example, `OnCalendar=*-*-* 07:30:00` runs at 07:30, and `OnCalendar=hourly` runs every hour on the hour. Add `--param name=value` to `ExecStart` for project parameters. Keep one scheduler per project: use the headless scheduler, this timer, or the in-app schedule, not more than one for the same project.
+
+## Headless scheduler (schedules without the app)
+
+`pymorph schedule run` starts the scheduler without the browser and without the web server. It uses the same saved schedules (`.pymorph_data/schedules.json`), project run lock, run guard, run history, and alert code as the app.
+
+```bash
+pymorph schedule run            # check for due schedules every 2 seconds
+pymorph schedule run --once     # run due schedules one time and exit
+pymorph schedule status         # show the scheduler state and enabled schedules
+```
+
+- The command runs until you press Ctrl+C or systemd stops it. Set `PYMORPH_DATA_DIR` to the same data folder as the app so both see the same schedules and history. Set `PYMORPH_SMTP_*` in the environment when schedules send email alerts.
+- One scheduler at a time: the headless scheduler holds a scheduler lock. The app shows **Runs without the app: on** and does not start schedules while the lock is held. A second headless scheduler exits with an error.
+- Use `--once` from cron or Windows Task Scheduler if you prefer a one-shot check instead of a long-running service.
+- A sample service file is `deploy/pymorph-scheduler.service`. For a user service, copy it to `~/.config/systemd/user/pymorph-scheduler.service`, change `WantedBy=multi-user.target` to `WantedBy=default.target`, edit `WorkingDirectory` and `ExecStart`, then run `systemctl --user daemon-reload && systemctl --user enable --now pymorph-scheduler`. For a system service, copy it to `/etc/systemd/system/`, edit the paths, then run `sudo systemctl daemon-reload && sudo systemctl enable --now pymorph-scheduler`. Check it with `systemctl status pymorph-scheduler` or `pymorph schedule status`.
 
 ## Docker
 
@@ -76,11 +91,17 @@ docker run --rm -v "$PWD/projects:/app/projects" pymorph-studio \
   pymorph run /app/projects/sales.pymorph
 ```
 
-Remote files (`s3://`, `sftp://`) and optional database drivers need extra packages inside the image or the host. Build a small child image that installs them, for example `RUN python -m pip install boto3 pymysql`.
+To include optional packages in the image, pass the `PYMORPH_EXTRAS` build argument:
+
+```bash
+docker build --build-arg PYMORPH_EXTRAS=cloud,mysql,secrets -t pymorph-studio:extras .
+```
+
+`PYMORPH_EXTRAS` takes a comma-separated list of the extras from `pyproject.toml`: `cloud` (S3 and SFTP: `boto3`, `paramiko`), `mysql` (`pymysql`), `sqlserver` (`pyodbc`), and `secrets` (`keyring`). Use `all` to include every extra. SQL Server also needs the Microsoft ODBC Driver for SQL Server in the image; install it with apt in a child image and use the same driver name in the connection settings. Without the build argument, the image contains only the four required packages. The image can also run the headless scheduler: `docker run -d --name pymorph-scheduler -v "$PWD/.pymorph_data:/app/.pymorph_data" pymorph-studio pymorph schedule run`.
 
 ## Schedule alerts and email
 
-The in-app schedule (History → Schedule while the app is open) supports three modes: **Interval** (every N minutes), **Daily** (a time of day and time zone), and **Weekly** (chosen weekdays, a time of day, and time zone). **Upcoming** shows the next five run times. Daily and weekly runs use the IANA time zone's wall clock and handle daylight saving changes.
+The schedule (History → Schedule while the app is open, or `pymorph schedule run` without the app window) supports three modes: **Interval** (every N minutes), **Daily** (a time of day and time zone), and **Weekly** (chosen weekdays, a time of day, and time zone). **Upcoming** shows the next five run times. Daily and weekly runs use the IANA time zone's wall clock and handle daylight saving changes.
 
 Alerts can go to a JSON webhook, Slack, Teams, or email. On failure the alert is on by default; tick **Alert on success** to send alerts for good runs too. Webhook and email alerts retry 0 to 5 times (default 2) on network errors, HTTP 429, and HTTP 5xx, with backoff; a numeric `Retry-After` header is honored up to 30 seconds. Set **Alert retries** in the schedule.
 
@@ -101,8 +122,8 @@ For secrets used by connections and API steps, use the **Secrets** screen in the
 
 ## CI and release workflow
 
-- `.github/workflows/ci.yml` has a `test` matrix for Windows, macOS, and Linux with Python 3.10 to 3.13, plus a `live-databases` job that runs the MySQL and SQL Server live tests against service containers.
-- `.github/workflows/release.yml` runs on a `v*` tag or by hand. It builds bundled apps for Linux, Windows, and macOS, signs them when the signing secrets are set, pushes a Docker image to `ghcr.io/<owner>/<repo>`, and creates a GitHub release with the three bundles attached.
+- `.github/workflows/ci.yml` has a `test` matrix for Windows, macOS, and Linux with Python 3.10 to 3.13, a `browser` job that runs the Playwright browser tests, a `performance` job that checks the large CSV and Parquet baseline in `tests/performance_baseline.json`, and a `live-databases` job that runs the MySQL and SQL Server live tests against service containers.
+- `.github/workflows/release.yml` runs on a `v*` tag or by hand. It builds bundled apps for Linux, Windows, and macOS, signs them when the signing secrets are set, pushes a Docker image to `ghcr.io/<owner>/<repo>`, runs the `live-databases` job, and creates a GitHub release with the three bundles attached. The release notes record the live MySQL and SQL Server result.
 
 Optional signing secrets: `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD`, `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_SIGN_IDENTITY`, `MACOS_NOTARY_APPLE_ID`, `MACOS_NOTARY_TEAM_ID`, and `MACOS_NOTARY_PASSWORD`. Without them, the bundles are built unsigned and the workflow still succeeds.
 

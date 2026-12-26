@@ -20,7 +20,9 @@ import os
 import re
 import tempfile
 import threading
+import time
 import traceback
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -36,7 +38,7 @@ from .alerts import (
     validate_webhook_url,
 )
 from .history import make_entry, record_run
-from .locks import LockBusy, acquire_project_lock
+from .locks import LockBusy, _pid_alive, acquire_project_lock
 from .params import clean_params, resolve_param_values
 from .projects import load_project_file
 from .runner import run_project
@@ -55,6 +57,8 @@ DEFAULT_TIME_OF_DAY = "09:00"
 DEFAULT_TIMEZONE = "UTC"
 MAX_ALERT_RETRIES = 5
 UPCOMING_COUNT = 5
+SCHEDULER_LOCK_FILE = "scheduler.lock"
+SCHEDULER_STATE_FILE = "scheduler_state.json"
 _TIME_PATTERN = re.compile(r"^(\d{1,2}):(\d{2})$")
 
 
@@ -294,6 +298,201 @@ def _write_all(data: dict[str, dict[str, Any]], folder: Any = None) -> None:
         except OSError:
             pass
         raise
+
+
+class SchedulerLockBusy(ProjectError):
+    """Another PyMorph scheduler already holds the scheduler lock."""
+
+    def __init__(self, message: str, *, pid: Any = None, owner: str = "", lock_file: str = "") -> None:
+        super().__init__(message)
+        self.pid = pid
+        self.owner = owner
+        self.lock_file = lock_file
+
+
+def _scheduler_lock_file(folder: Any = None) -> Path:
+    return Path(folder or data_dir()) / SCHEDULER_LOCK_FILE
+
+
+def _scheduler_state_file(folder: Any = None) -> Path:
+    return Path(folder or data_dir()) / SCHEDULER_STATE_FILE
+
+
+def _read_json_dict(path: Path) -> dict[str, Any] | None:
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def _write_json_atomic(path: Path, data: dict[str, Any], prefix: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=prefix, suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+class SchedulerLock:
+    """A held scheduler lock. Call release() when the scheduler stops."""
+
+    def __init__(self, lock_file: Path, token: str, info: dict[str, Any]) -> None:
+        self.lock_file = lock_file
+        self.token = token
+        self.info = info
+        self._released = False
+
+    @property
+    def released(self) -> bool:
+        return self._released
+
+    def release(self) -> None:
+        if self._released:
+            return
+        self._released = True
+        current = _read_json_dict(self.lock_file)
+        if current is not None and current.get("token") == self.token:
+            try:
+                self.lock_file.unlink()
+            except OSError:
+                pass
+
+    def __enter__(self) -> "SchedulerLock":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.release()
+
+
+def acquire_scheduler_lock(
+    *,
+    owner: str = "schedule",
+    folder: Any = None,
+    wait: float = 0.0,
+) -> SchedulerLock:
+    """Acquire the one-scheduler lock or raise SchedulerLockBusy."""
+    path = _scheduler_lock_file(folder)
+    deadline = time.monotonic() + max(0.0, float(wait or 0.0))
+    while True:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise ProjectError(f"Could not create the scheduler lock folder: {exc.strerror or exc}") from None
+        token = uuid.uuid4().hex
+        info = {
+            "pid": os.getpid(),
+            "owner": str(owner or "schedule"),
+            "started_at": time.time(),
+            "token": token,
+        }
+        payload = json.dumps(info, ensure_ascii=False, indent=2).encode("utf-8")
+        try:
+            fd = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            existing = _read_json_dict(path)
+            if existing is None or not _pid_alive(existing.get("pid")):
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    pass
+                continue
+            if time.monotonic() < deadline:
+                time.sleep(0.1)
+                continue
+            owner_name = str(existing.get("owner") or "scheduler")
+            raise SchedulerLockBusy(
+                f"Another PyMorph scheduler is already running (PID {existing.get('pid', '?')}, owner {owner_name}). "
+                "Stop it before you start a second scheduler.",
+                pid=existing.get("pid"),
+                owner=owner_name,
+                lock_file=str(path),
+            ) from None
+        except OSError as exc:
+            raise ProjectError(f"Could not create the scheduler lock file: {exc.strerror or exc}") from None
+        try:
+            os.write(fd, payload)
+        finally:
+            os.close(fd)
+        return SchedulerLock(path, token, info)
+
+
+def try_acquire_scheduler_lock(*, owner: str = "app", folder: Any = None) -> SchedulerLock | None:
+    """Return a scheduler lock, or None when another scheduler is active."""
+    try:
+        return acquire_scheduler_lock(owner=owner, folder=folder, wait=0.0)
+    except SchedulerLockBusy:
+        return None
+
+
+def write_scheduler_state(
+    *,
+    started_at: str | None = None,
+    last_check_at: str | None = None,
+    interval_seconds: float = SCHEDULER_POLL_SECONDS,
+    pid: int | None = None,
+    folder: Any = None,
+) -> dict[str, Any]:
+    """Write the heartbeat for the headless scheduler."""
+    current = _iso(_now())
+    data = {
+        "mode": "headless",
+        "pid": os.getpid() if pid is None else int(pid),
+        "started_at": started_at or current,
+        "last_check_at": last_check_at or current,
+        "interval_seconds": float(interval_seconds or SCHEDULER_POLL_SECONDS),
+    }
+    _write_json_atomic(_scheduler_state_file(folder), data, ".scheduler-state-")
+    return data
+
+
+def clear_scheduler_state(*, pid: int | None = None, folder: Any = None) -> None:
+    """Remove the headless scheduler heartbeat (only for the given PID, when set)."""
+    path = _scheduler_state_file(folder)
+    if pid is not None:
+        state = _read_json_dict(path)
+        if state is not None and state.get("pid") != int(pid):
+            return
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
+
+def scheduler_status(folder: Any = None) -> dict[str, Any]:
+    """Return whether the headless scheduler is running and owns the scheduler lock."""
+    state = _read_json_dict(_scheduler_state_file(folder))
+    lock = _read_json_dict(_scheduler_lock_file(folder))
+    active = bool(
+        state is not None
+        and state.get("mode") == "headless"
+        and _pid_alive(state.get("pid"))
+        and lock is not None
+        and lock.get("pid") == state.get("pid")
+    )
+    return {
+        "headless": active,
+        "pid": state.get("pid") if active else None,
+        "started_at": state.get("started_at") if active else None,
+        "last_check_at": state.get("last_check_at") if active else None,
+        "message": "Runs without the app: on" if active else "Runs without the app: off",
+    }
+
+
+def list_schedules(*, folder: Any = None, now: datetime | None = None) -> list[dict[str, Any]]:
+    """Return every saved schedule with its upcoming run times."""
+    data = _read_all(folder)
+    return [_with_upcoming(data[key], now=now) for key in sorted(data)]
 
 
 def _interval_minutes(entry: dict[str, Any]) -> int:
@@ -801,6 +1000,14 @@ class SchedulerThread(threading.Thread):
     def run(self) -> None:  # noqa: D102
         while not self._stop_event.wait(self.interval):
             try:
-                run_due()
+                # A headless scheduler holds this lock for its whole lifetime.
+                # When it is active, the app leaves schedule runs to it.
+                lock = try_acquire_scheduler_lock(owner="app")
+                if lock is None:
+                    continue
+                try:
+                    run_due()
+                finally:
+                    lock.release()
             except Exception:  # pragma: no cover - keep the server alive
                 traceback.print_exc()

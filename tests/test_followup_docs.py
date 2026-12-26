@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 import unittest
@@ -38,6 +39,12 @@ class DocsAndReleaseTests(unittest.TestCase):
             "02_new_transforms.mp4",
             "03_help_and_backups.mp4",
             "04_schedule_alerts.mp4",
+            "05_new_screens.mp4",
+            "pymorph schedule run",
+            "Runs without the app: on",
+            "PYMORPH_EXTRAS",
+            "--extras",
+            "performance_baseline.json",
         ):
             self.assertIn(phrase, tutorial, f"Main tutorial is missing: {phrase}")
         for phrase in (
@@ -68,6 +75,10 @@ class DocsAndReleaseTests(unittest.TestCase):
             "High contrast",
             "Release workflow",
             "Live database CI",
+            "Headless scheduler",
+            "pymorph schedule run",
+            "PYMORPH_EXTRAS",
+            "--extras",
         ):
             self.assertIn(phrase, guide, f"Tutorial projects guide is missing: {phrase}")
         for phrase in (
@@ -146,7 +157,17 @@ class DocsAndReleaseTests(unittest.TestCase):
 
     def test_docker_and_service_files(self):
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-        for token in ("FROM python:3.12-slim", "EXPOSE 3000", "HEALTHCHECK", "/api/health", "pymorph", "--no-browser"):
+        for token in (
+            "FROM python:3.12-slim",
+            "EXPOSE 3000",
+            "HEALTHCHECK",
+            "/api/health",
+            "pymorph",
+            "--no-browser",
+            "ARG PYMORPH_EXTRAS",
+            "PYMORPH_EXTRAS",
+            "[cloud,mysql,sqlserver,secrets]",
+        ):
             self.assertIn(token, dockerfile)
         dockerignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")
         for token in (".venv", ".git", "__pycache__", ".pymorph_data"):
@@ -162,9 +183,15 @@ class DocsAndReleaseTests(unittest.TestCase):
         self.assertIn("pymorph run", run_service)
         self.assertIn("[Timer]", timer)
         self.assertIn("OnCalendar=", timer)
+        scheduler_service = (deploy / "pymorph-scheduler.service").read_text(encoding="utf-8")
+        self.assertIn("[Service]", scheduler_service)
+        self.assertIn("pymorph schedule run", scheduler_service)
         self.assertIn("Task Scheduler", readme)
         self.assertIn("systemctl", readme)
         self.assertIn("docker", readme.lower())
+        self.assertIn("pymorph schedule run", readme)
+        self.assertIn("--build-arg PYMORPH_EXTRAS=cloud,mysql,secrets", readme)
+        self.assertIn("Runs without the app: on", readme)
 
     def test_packaging_build_files(self):
         packaging = ROOT / "packaging"
@@ -178,12 +205,40 @@ class DocsAndReleaseTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("PyInstaller", result.stdout)
+        self.assertIn("--extras", result.stdout)
         spec_text = spec.read_text(encoding="utf-8")
-        for token in ("static", "examples", "tutorial", "CHANGELOG.md", "pymorph-studio"):
+        for token in (
+            "static",
+            "examples",
+            "tutorial",
+            "CHANGELOG.md",
+            "pymorph-studio",
+            "pymorph.schedule_cli",
+            "PYMORPH_BUILD_EXTRAS",
+            "EXTRA_PACKAGES",
+        ):
             self.assertIn(token, spec_text)
         readme_text = readme.read_text(encoding="utf-8")
-        for token in ("build_executable.py", "dist/pymorph-studio", "PyInstaller"):
+        for token in ("build_executable.py", "dist/pymorph-studio", "PyInstaller", "--extras"):
             self.assertIn(token, readme_text)
+
+    def test_build_extras_validation(self):
+        script = ROOT / "packaging" / "build_executable.py"
+        spec = importlib.util.spec_from_file_location("pymorph_build_executable", script)
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(module)
+        self.assertEqual(module.parse_extras("cloud, mysql"), ["cloud", "mysql"])
+        self.assertEqual(module.parse_extras("mysql;cloud;mysql"), ["mysql", "cloud"])
+        self.assertEqual(module.parse_extras("all"), ["cloud", "mysql", "sqlserver", "secrets"])
+        self.assertEqual(module.parse_extras(""), [])
+        with self.assertRaises(ValueError):
+            module.parse_extras("bogus")
+        result = subprocess.run(
+            [sys.executable, str(script), "--extras", "bogus"], capture_output=True, text=True, timeout=30
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Unknown extra", result.stderr)
 
     def test_clips_exist_and_are_mp4(self):
         clips = ROOT / "tutorial" / "clips"
@@ -192,6 +247,7 @@ class DocsAndReleaseTests(unittest.TestCase):
             "02_new_transforms.mp4",
             "03_help_and_backups.mp4",
             "04_schedule_alerts.mp4",
+            "05_new_screens.mp4",
         )
         for name in names:
             path = clips / name

@@ -99,6 +99,23 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("skipped", runs)
         self.assertEqual(workflow_on(self.data), {"push": None, "pull_request": None})
 
+    def test_browser_and_performance_jobs(self):
+        browser = self.jobs["browser"]
+        self.assertEqual(browser["runs-on"], "ubuntu-latest")
+        browser_runs = "\n".join(str(step.get("run", "")) for step in browser["steps"])
+        for token in (
+            "playwright",
+            "playwright install --with-deps chromium",
+            "tests.test_browser_ui",
+            "tests.test_browser_followups",
+            "skipped",
+        ):
+            self.assertIn(token, browser_runs)
+        performance = self.jobs["performance"]
+        self.assertEqual(performance["runs-on"], "ubuntu-latest")
+        performance_runs = "\n".join(str(step.get("run", "")) for step in performance["steps"])
+        self.assertIn("tests.test_performance", performance_runs)
+
 
 @unittest.skipUnless(yaml is not None, "PyYAML is not installed")
 class ReleaseWorkflowTests(unittest.TestCase):
@@ -167,8 +184,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(push_step["with"]["context"], ".")
         self.assertIn("cache-from", push_step["with"])
         self.assertIn("ghcr.io/${{ github.repository }}", docker_text)
+        live = self.jobs["live-databases"]
+        live_services = live["services"]
+        self.assertIn("mysql", live_services)
+        self.assertIn("mssql", live_services)
+        live_runs = "\n".join(str(step.get("run", "")) for step in live["steps"])
+        for token in ("pymysql", "pyodbc", "msodbcsql18", "tests.test_live_services", "skipped"):
+            self.assertIn(token, live_runs)
         release = self.jobs["release"]
-        self.assertEqual(release["needs"], ["build-bundles", "docker"])
+        self.assertEqual(release["needs"], ["build-bundles", "docker", "live-databases"])
         self.assertIn("refs/tags/v", release["if"])
         release_text = "\n".join(str(step) for step in release["steps"])
         self.assertIn("actions/download-artifact@v4", release_text)
@@ -190,6 +214,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
             "ghcr.io/${{ github.repository }}:${{ steps.image.outputs.tag }}",
             publish["with"]["body"],
         )
+        self.assertIn("Live MySQL and SQL Server tests", publish["with"]["body"])
+        self.assertIn("live-databases", publish["with"]["body"])
         self.assertNotIn("github.repository }}:${{ github.ref_name", publish["with"]["body"])
 
 
