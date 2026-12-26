@@ -2,7 +2,7 @@
 
 PyMorph Studio is a local visual data workspace with a Python engine. You build a workflow from steps: load data, join and filter rows, add columns, summarize, check data, and export the result. The app runs in your browser on your own computer, so your data files stay on your computer.
 
-It works with CSV, TSV, text, JSON, XML, Excel, and Parquet files, SQLite, DuckDB, and PostgreSQL databases (MySQL and SQL Server are optional), web APIs, and S3 or SFTP paths. It also has project parameters, run history, schedules with alerts, saved backups, and a Secrets screen.
+It works with CSV, TSV, text, JSON, XML, Excel, and Parquet files, SQLite, DuckDB, and PostgreSQL databases (MySQL and SQL Server are optional), web APIs, and S3 or SFTP paths. It also has project parameters, run history, a run dashboard across projects, schedules with alerts, saved backups, and a Secrets screen.
 
 ## Requirements
 
@@ -83,6 +83,7 @@ The app opens at <http://127.0.0.1:3000> and opens your default browser. Press C
 
 ## More
 
+- The **Dashboard** button in the top bar shows the last run, status, and next run for every saved project. Failed last runs come first. It lists recent projects, projects with run history or a schedule, and `.pymorph` files in the `projects/` folder.
 - `pymorph run PROJECT` runs a saved project from the command line. Use `pymorph run --help` for options. Add `--alert-webhook URL` or `--alert-email ADDRESS` to send an alert on failure: `--alert-format json|slack|teams|email` (default `json`), `--alert-retries N` (0 to 5, default 2), and `--alert-on-success` (also alert on a good run). Email uses the `PYMORPH_SMTP_*` settings. An alert error prints one line to stderr and does not change the run exit code.
 - `pymorph schedule run` runs saved schedules without the app. `pymorph schedule status` shows the scheduler state and next runs.
 - `pymorph test` runs the syntax checks and regression tests.

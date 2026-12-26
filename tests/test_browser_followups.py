@@ -600,6 +600,76 @@ class BrowserFollowupUITests(unittest.TestCase):
             "upsert",
         )
 
+    def test_run_dashboard_across_projects(self):
+        page = self.page
+        projects_dir = self.home / "projects"
+        projects_dir.mkdir(parents=True, exist_ok=True)
+        (projects_dir / "dashboard_sales.csv").write_text("region,amount\nWest,10\nEast,20\n", encoding="utf-8")
+        info = page.evaluate(
+            """async () => {
+                const makeProject = (name, source) => ({
+                    version: 1, name, description: '', params: [], connections: [], api_connections: [],
+                    steps: [{ id: 'src', type: 'source', name: 'Load sales', config: { path: source, format: 'csv' } }],
+                    groups: [], notes: []
+                });
+                const save = (name, file, source) => postJson('/api/project/save', {
+                    project: makeProject(name, source), path: 'projects/' + file
+                });
+                const good = await save('Dashboard Good', 'dashboard_good.pymorph', 'dashboard_sales.csv');
+                const bad = await save('Dashboard Bad', 'dashboard_bad.pymorph', 'dashboard_missing.csv');
+                await save('Dashboard Idle', 'dashboard_idle.pymorph', 'dashboard_sales.csv');
+                await postJson('/api/run', { project: good.project, project_dir: good.project_dir, project_path: good.path });
+                await postJson('/api/run', { project: bad.project, project_dir: bad.project_dir, project_path: bad.path });
+                const schedule = await postJson('/api/schedule', {
+                    project_path: good.path, path: good.path, enabled: true, every_minutes: 60, schedule_mode: 'interval'
+                });
+                return { goodPath: good.path, nextRun: schedule.next_run_at };
+            }"""
+        )
+        self.assertTrue(info["nextRun"])
+
+        with page.expect_response(lambda r: "/api/dashboard" in r.url and r.request.method == "GET") as initial:
+            page.click("#dashboardBtn")
+        self.assertEqual(initial.value.status, 200)
+        page.wait_for_selector("#dashboardList .dashboard-row")
+        self.wait_modal_open()
+        rows = page.locator("#dashboardList .dashboard-row")
+        self.assertGreaterEqual(rows.count(), 3)
+        first = rows.first
+        self.assertIn("is-failed", first.get_attribute("class") or "")
+        first_text = first.inner_text()
+        self.assertIn("Dashboard Bad", first_text)
+        self.assertIn("Failed", first_text)
+        summary = page.inner_text("#dashboardSummary")
+        self.assertIn("failed last run", summary)
+        self.assertIn("scheduled", summary)
+        self.assertIn("Runs without the app:", summary)
+
+        good_text = page.locator("#dashboardList .dashboard-row", has_text="Dashboard Good").inner_text()
+        self.assertIn("OK", good_text)
+        self.assertIn("next run", good_text.lower())
+        self.assertIn("schedule on", good_text)
+        idle_text = page.locator("#dashboardList .dashboard-row", has_text="Dashboard Idle").inner_text()
+        self.assertIn("Never run", idle_text)
+        self.assertIn("Not scheduled", idle_text)
+
+        with page.expect_response(lambda r: "/api/dashboard" in r.url and r.request.method == "GET") as refreshed:
+            page.click("#dashboardRefresh")
+        self.assertEqual(refreshed.value.status, 200)
+        page.wait_for_selector("#dashboardList .dashboard-row")
+
+        with page.expect_response(lambda r: "/api/project/open" in r.url and r.request.method == "POST"):
+            page.locator("#dashboardList .dashboard-row", has_text="Dashboard Good").locator("[data-action='dashboard-open']").click()
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.wait_text("#projectPathText", "dashboard_good.pymorph")
+        page.wait_for_function("() => document.querySelector('#projectNameInput')?.value === 'Dashboard Good'")
+
+        page.click("#dashboardBtn")
+        page.wait_for_selector("#dashboardList .dashboard-row")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "dashboardBtn")
+
     def test_accessibility_modal_focus_contrast_and_css(self):
         page = self.page
 
@@ -689,6 +759,19 @@ class BrowserFollowupUITests(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
         self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "historyBtn")
+
+        # Dashboard modal.
+        page.click("#dashboardBtn")
+        page.wait_for_selector("#dashboardRefresh")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .field-hint')?.textContent?.includes('Loading')")
+        self.assertEqual(dialog_attr_issues(), [])
+        self.assertEqual(field_issues("#modalRoot .modal"), [], "Dashboard modal accessibility issues")
+        self.page.wait_for_timeout(100)
+        page.locator("#dashboardRefresh").focus()
+        assert_focus_trapped()
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "dashboardBtn")
 
         # Secrets modal.
         page.click("#secretsBtn")

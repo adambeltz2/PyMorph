@@ -39,8 +39,8 @@ All open work lives here in priority order. Build and check each item in this or
 
 | Priority | Item | Score | Size | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Alert targets on command-line runs (`pymorph run --alert-webhook`, `--alert-email`, `--alert-format`, `--alert-retries`, `--alert-on-success`) | 8.7 | 1 to 2 days | Done in the working tree with `tests/test_cli_alerts.py` and docs. Next: commit, release check, and release. |
-| 2 | Run dashboard across projects | 6.7 | 2 to 4 days | Ready to start after item 1. Needs a server endpoint, a screen, browser tests, and a decision on where the dashboard finds projects. |
+| 1 | Alert targets on command-line runs (`pymorph run --alert-webhook`, `--alert-email`, `--alert-format`, `--alert-retries`, `--alert-on-success`) | 8.7 | 1 to 2 days | Done: commit `1a43b26` pushed to `main`; CI passed (15 of 15 jobs). `tests/test_cli_alerts.py` and docs are on `main`. |
+| 2 | Run dashboard across projects | 6.7 | 2 to 4 days | Done: `GET /api/dashboard`, the top-bar **Dashboard** screen, `tests/test_dashboard.py`, browser test, and docs. The dashboard finds projects from recent projects, run history, saved schedules, and the `projects/` folder. |
 | 3 | Signed release bundles | 6.0 | 1 day plus certificate setup | Blocked: needs signing certificates and repository secrets (`packaging/README.md`). |
 | 4 | More connectors (for example Google Sheets or BigQuery) | 5.3 | 4 to 7 days | Ready after item 2. Needs new packages, credentials, mock servers, docs, and live tests. |
 | 5 | Manual 0.5.0 release checks: start the Windows and macOS bundles; build and start the Docker image locally and run one project | none | 0.5 day | Blocked on this computer: no Windows, macOS, or Docker. |

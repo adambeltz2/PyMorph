@@ -996,6 +996,8 @@ The **Check data** step is a data quality gate. It passes the table through unch
 
 **Run history** keeps the last 50 runs for each saved project. Open it with the **History** button in the top bar.
 
+**Run dashboard.** Click **Dashboard** in the top bar to see every saved project in one screen. Each row shows the last run, its status (**OK**, **Failed**, or **Never run**), and the next scheduled run. Failed last runs come first, with the error text. The screen lists recent projects, projects with run history or a saved schedule, and `.pymorph` files in the `projects/` folder. Click **Open** to open a project. The counters at the top show the number of projects, failed last runs, and enabled schedules, plus the headless scheduler state.
+
 1. Save the project first. Run history and schedules need a saved `.pymorph` file.
 2. Press **Run** in the app, run the project from the command line, or let a schedule run it. Each finished run adds an entry with its time, trigger (**Run button**, **Command line**, or **Schedule**), status, step count, duration, exported items, parameter values, and error messages.
 3. Click **History** to see the newest runs first. Click **Refresh** to load newer entries. History is stored in `.pymorph_data/runs.json` in the app folder (set `PYMORPH_DATA_DIR` to keep it elsewhere). It is not added to git.

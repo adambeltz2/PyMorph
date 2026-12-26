@@ -148,6 +148,11 @@ def record_run(
     return entry
 
 
+def history_projects(folder: Any = None) -> list[str]:
+    """Return the project keys that have at least one saved run."""
+    return sorted(str(key) for key, entries in _read_all(folder).items() if entries)
+
+
 def load_runs(
     project_path: str, *, limit: int = DEFAULT_QUERY_LIMIT, folder: Any = None
 ) -> dict[str, Any]:

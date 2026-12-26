@@ -24,6 +24,7 @@ from . import __version__
 from .apis import clean_api_connection, test_api_connection
 from .backups import compare_backup, list_backups, restore_backup
 from .bundles import export_project_bundle, import_project_bundle
+from .dashboard import dashboard_summary
 from .databases import list_connection_tables, test_connection
 from .diff import diff_tables
 from .docs_export import export_workflow_docs
@@ -347,6 +348,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._handle_schedule_get(query)
             elif route == "/api/recent":
                 self._handle_recent()
+            elif route == "/api/dashboard":
+                self._handle_dashboard()
             elif route == "/api/backups":
                 self._handle_backups_get(query)
             elif route == "/api/help":
@@ -472,6 +475,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                 }
             )
         self._send_json(200, {"projects": projects})
+
+    def _handle_dashboard(self) -> None:
+        payload = dashboard_summary(folders=[APP_ROOT / "projects"])
+        for item in payload["projects"]:
+            item["path"] = _display_app_path(item["path"])
+        self._send_json(200, payload)
 
     def _handle_backups_get(self, query: dict[str, list[str]]) -> None:
         raw_path = (query.get("path") or query.get("project_path") or [""])[0].strip()

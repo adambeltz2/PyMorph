@@ -218,6 +218,7 @@ let apiUI = null;
 let pendingInsertIndex = null;
 let dragUI = null;
 let historyUI = null;
+let dashboardUI = null;
 let helpUI = null;
 let helpCache = null;
 
@@ -5037,6 +5038,7 @@ function cancelModal() {
   if (current.type === 'connection-form' || current.type === 'connections') connUI = null;
   if (current.type === 'api-connection-form' || current.type === 'api-connections') apiUI = null;
   if (current.type === 'history') historyUI = null;
+  if (current.type === 'dashboard') dashboardUI = null;
   if (current.type === 'secrets') secretsUI = null;
   hideModal();
   if (current.resolve) current.resolve(null);
@@ -5326,6 +5328,116 @@ async function openHistoryModal() {
   historyUI = { entries: [], total: 0, schedule: null, loading: true, error: '' };
   renderHistoryModal();
   await refreshHistoryModal();
+}
+
+/* ---------------------------------------------------------------- Run dashboard */
+
+function dashboardScheduleLabel(mode) {
+  if (mode === 'daily') return 'Daily';
+  if (mode === 'weekly') return 'Weekly';
+  return 'Interval';
+}
+
+function dashboardRowHtml(item) {
+  const last = item.last_run;
+  const failed = item.last_status === 'failed';
+  const ok = item.last_status === 'ok';
+  const statusText = failed ? 'Failed' : ok ? 'OK' : 'Never run';
+  const statusClass = failed ? 'error' : ok ? 'ok' : 'never';
+  let lastHtml = `<div class="dashboard-last"><span class="dashboard-status ${statusClass}">${statusText}</span></div>`;
+  if (last) {
+    lastHtml = `<div class="dashboard-last"><span class="history-dot ${ok ? 'ok' : 'error'}"></span><span class="dashboard-status ${statusClass}">${statusText}</span><span class="dashboard-sub">${esc(formatRunTime(last.at))} · ${esc(runTriggerLabel(last.trigger))}</span></div>`;
+    if (last.error) lastHtml += `<div class="history-line error-text">${esc(last.error)}</div>`;
+    else if (Array.isArray(last.errors) && last.errors.length) {
+      const first = last.errors[0] || {};
+      lastHtml += `<div class="history-line error-text">${esc(first.name || 'Step')}: ${esc(first.error || 'Step failed.')}</div>`;
+    }
+  }
+  const scheduleHtml = item.schedule_enabled
+    ? `<div class="dashboard-next">${item.next_run_at ? esc(formatRunTime(item.next_run_at)) : 'Scheduled'}</div><div class="dashboard-sub">${esc(dashboardScheduleLabel(item.schedule_mode))} schedule on</div>`
+    : '<div class="dashboard-sub">Not scheduled</div>';
+  return `<div class="dashboard-row ${failed ? 'is-failed' : ''}" data-path="${esc(item.path)}">
+    <div class="dashboard-project">
+      <div class="dashboard-project-name">${esc(item.name || basename(item.path))}</div>
+      <div class="dashboard-project-path" title="${esc(item.path)}">${esc(item.path)}</div>
+      <div class="dashboard-sub">${esc(plural(item.total_runs || 0, 'run', 'runs'))} in history</div>
+    </div>
+    <div class="dashboard-cell" data-cell="last-run"><div class="dashboard-cell-label">Last run</div>${lastHtml}</div>
+    <div class="dashboard-cell" data-cell="next-run"><div class="dashboard-cell-label">Next run</div>${scheduleHtml}</div>
+    <div class="dashboard-actions"><button type="button" class="btn btn-secondary btn-compact" data-action="dashboard-open" data-path="${esc(item.path)}">${icon('folder', 14)} Open</button></div>
+  </div>`;
+}
+
+function dashboardModalHtml() {
+  const ui = dashboardUI || {};
+  const counts = ui.counts || {};
+  const scheduler = ui.scheduler || {};
+  const projects = Array.isArray(ui.projects) ? ui.projects : [];
+  let body = '';
+  if (ui.loading) body = '<p class="field-hint">Loading saved projects…</p>';
+  else if (ui.error) body = callout(esc(ui.error), 'warn', 'alert');
+  else if (!projects.length) body = '<div class="dashboard-empty"><p><strong>No saved projects yet.</strong></p><p class="field-hint">Save a project, run one from the command line, or add a schedule. It then appears here with its last run, status, and next run.</p></div>';
+  else body = `<div class="dashboard-list" id="dashboardList">${projects.map(dashboardRowHtml).join('')}</div>`;
+  return `<div class="modal-backdrop"><div class="modal modal-lg" role="dialog" aria-modal="true" aria-label="Run dashboard">
+    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('layout', 18)}</span><div><h3>Run dashboard</h3><p>Last run, status, and next run for every saved project</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
+    <div class="modal-body">
+      <div class="dashboard-summary" id="dashboardSummary">
+        <span class="dashboard-stat" data-stat="projects"><strong>${formatInt(counts.projects || 0)}</strong> ${plural(counts.projects || 0, 'project', 'projects')}</span>
+        <span class="dashboard-stat ${Number(counts.failed || 0) > 0 ? 'is-failed' : ''}" data-stat="failed"><strong>${formatInt(counts.failed || 0)}</strong> failed last run</span>
+        <span class="dashboard-stat" data-stat="scheduled"><strong>${formatInt(counts.scheduled || 0)}</strong> scheduled</span>
+        <span class="dashboard-stat ${scheduler.headless ? 'is-live' : ''}" data-stat="scheduler">${esc(scheduler.message || 'Runs without the app: off')}</span>
+        <button type="button" class="btn btn-secondary btn-compact" id="dashboardRefresh">${icon('refresh', 14)} Refresh</button>
+      </div>
+      ${body}
+    </div>
+    <div class="modal-foot"><button type="button" class="btn btn-ghost" id="dashboardClose">Close</button></div>
+  </div></div>`;
+}
+
+function bindDashboardModal() {
+  const refresh = $('#dashboardRefresh');
+  if (refresh) refresh.addEventListener('click', async () => {
+    if (!dashboardUI) return;
+    dashboardUI.loading = true;
+    renderDashboardModal();
+    await refreshDashboardModal();
+  });
+  const close = $('#dashboardClose');
+  if (close) close.addEventListener('click', () => cancelModal());
+}
+
+function renderDashboardModal() {
+  if (!dashboardUI) return;
+  const root = $('#modalRoot');
+  if (root && !root.innerHTML.trim()) lastModalFocus = document.activeElement;
+  root.innerHTML = dashboardModalHtml();
+  document.body.classList.add('modal-open');
+  activeModal = { type: 'dashboard', resolve: null };
+  bindDashboardModal();
+  enhanceAccessibility(root);
+  if (document.activeElement === lastModalFocus || !document.activeElement || !root.contains(document.activeElement)) focusModal();
+}
+
+async function refreshDashboardModal() {
+  try {
+    const data = await api('/api/dashboard');
+    if (!dashboardUI) return;
+    dashboardUI.projects = Array.isArray(data.projects) ? data.projects : [];
+    dashboardUI.counts = data.counts || {};
+    dashboardUI.scheduler = data.scheduler || {};
+    dashboardUI.error = '';
+  } catch (error) {
+    if (dashboardUI) dashboardUI.error = error.message || String(error);
+  }
+  if (!dashboardUI) return;
+  dashboardUI.loading = false;
+  renderDashboardModal();
+}
+
+async function openDashboardModal() {
+  dashboardUI = { projects: [], counts: {}, scheduler: {}, loading: true, error: '' };
+  renderDashboardModal();
+  await refreshDashboardModal();
 }
 
 async function saveScheduleFromModal() {
@@ -6486,6 +6598,13 @@ document.addEventListener('click', async (event) => {
       if (await discardIfDirty()) await openProjectByPath(recentPath);
       return;
     }
+    if (action === 'dashboard-open') {
+      const dashboardPath = target.dataset.path;
+      if (!dashboardPath) return;
+      cancelModal();
+      if (await discardIfDirty()) await openProjectByPath(dashboardPath);
+      return;
+    }
     if (action === 'restore-backup') { await restoreBackupFromButton(target); return; }
     if (action === 'undo') { undoProject(); return; }
     if (action === 'redo') { redoProject(); return; }
@@ -6860,6 +6979,8 @@ function bindStaticEvents() {
   $('#redoBtn').addEventListener('click', redoProject);
   $('#runBtn').addEventListener('click', openRunParamsModal);
   $('#historyBtn').addEventListener('click', openHistoryModal);
+  const dashboardBtn = $('#dashboardBtn');
+  if (dashboardBtn) dashboardBtn.addEventListener('click', openDashboardModal);
   const secretsBtn = $('#secretsBtn');
   if (secretsBtn) secretsBtn.addEventListener('click', openSecretsModal);
   const contrastBtn = $('#contrastBtn');

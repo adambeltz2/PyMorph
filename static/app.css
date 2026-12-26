@@ -671,6 +671,33 @@ button:focus-visible, .step-link:focus-visible, .flow-card:focus-visible, .fb-ro
 .schedule-alert-test .field-hint { margin-top: 0; }
 .schedule-alert-test .field-hint.alert-ok { color: #067647; }
 .schedule-alert-test .field-hint.error-text { color: #b42318; }
+.dashboard-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.dashboard-stat { padding: 4px 9px; color: #475467; background: #f2f4f7; border: 1px solid var(--line-soft); border-radius: 20px; font-size: 11px; }
+.dashboard-stat strong { color: #182230; }
+.dashboard-stat.is-failed { color: #b42318; background: #fef3f2; border-color: #fecdca; }
+.dashboard-stat.is-failed strong { color: #b42318; }
+.dashboard-stat.is-live { color: #115e59; background: #f0fdfa; border-color: #99f6e4; }
+.dashboard-summary #dashboardRefresh { margin-left: auto; }
+.dashboard-list { display: flex; flex-direction: column; gap: 8px; }
+.dashboard-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; background: #fcfcfd; border: 1px solid var(--line-soft); border-left: 3px solid #12b76a; border-radius: 8px; }
+.dashboard-row.is-failed { border-left-color: #d92d20; background: #fffafa; }
+.dashboard-project-name { color: #182230; font-size: 12.5px; font-weight: 650; }
+.dashboard-project-path { color: #98a2b3; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-sub { color: #7a8699; font-size: 11px; }
+.dashboard-cell-label { margin-bottom: 3px; color: #98a2b3; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.dashboard-last { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dashboard-status { font-size: 11.5px; font-weight: 700; }
+.dashboard-status.ok { color: #05603a; }
+.dashboard-status.error { color: #b42318; }
+.dashboard-status.never { color: #667085; }
+.dashboard-next { color: #344054; font-size: 12px; font-weight: 600; }
+.dashboard-actions { display: flex; justify-content: flex-end; }
+.dashboard-empty { padding: 18px; text-align: center; background: #f8f9fc; border: 1px dashed var(--line); border-radius: 10px; }
+.dashboard-empty p { margin: 4px 0; }
+.high-contrast .dashboard-row { background: #000; border-color: #fff; }
+.high-contrast .dashboard-project-name, .high-contrast .dashboard-next { color: #fff; }
+.high-contrast .dashboard-project-path, .high-contrast .dashboard-sub, .high-contrast .dashboard-status.never { color: #e5e7eb; }
+@media (max-width: 760px) { .dashboard-row { grid-template-columns: 1fr; } .dashboard-actions { justify-content: flex-start; } }
 .step-link { position: relative; }
 .flow-card { position: relative; }
 .step-link.is-dragging, .flow-card.is-dragging { opacity: 0.45; }
