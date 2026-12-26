@@ -2,7 +2,7 @@
 
 All notable changes to PyMorph Studio. Versions follow the format `major.minor.patch`.
 
-## Unreleased
+## 0.5.0
 
 ### Added
 
@@ -15,7 +15,7 @@ All notable changes to PyMorph Studio. Versions follow the format `major.minor.p
 
 - The tutorial and tutorial projects guide cover the headless scheduler, the optional build extras, the new CI jobs, and the new clip. The tutorial test count matches the full suite (491 tests with the dev extras and Chromium), and the tutorial screenshots are refreshed from the current build.
 - `pymorph --help` lists the `pymorph schedule` commands.
-- The roadmap now shows the 0.4.0 release as done and the completed 0.5.0 work.
+- The roadmap now shows the 0.5.0 release as done and lists the next feature candidates.
 
 ## 0.4.0
 

@@ -83,7 +83,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.4.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
 - `pymorph` starts the app. It prints `PyMorph Studio is running.` and `Open http://127.0.0.1:3000 in your browser.` and opens the default browser. If the browser does not open, open `http://127.0.0.1:3000` yourself.
 - Press Ctrl+C in the terminal to stop the app.
 - If `pymorph` is not found, the environment is not active. Activate it again, or run the command by its path: `.\.venv\Scripts\pymorph.exe`.
@@ -141,7 +141,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.4.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
 - `pymorph` starts the app and opens your default browser on `http://127.0.0.1:3000`. If the browser does not open, open that address yourself.
 - Press Ctrl+C in Terminal to stop the app.
 - If `pymorph` is not found, activate the environment again, or run `./.venv/bin/pymorph`.
@@ -232,7 +232,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.4.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
 - `pymorph` starts the app on `http://127.0.0.1:3000` and opens the default browser when a desktop display is available. On a computer without a desktop, run `pymorph --no-browser` and open `http://127.0.0.1:3000` from a browser on the same machine.
 - Press Ctrl+C in the terminal to stop the app.
 - If `pymorph` is not found, activate the environment again, or run `./.venv/bin/pymorph`.
@@ -258,7 +258,7 @@ Run these checks in a terminal in the project folder with the virtual environmen
    pymorph --version
    ```
 
-   It prints `PyMorph Studio 0.4.0` (the version can be newer). If the command is not found, activate the virtual environment, or use `.\.venv\Scripts\pymorph.exe` on Windows or `./.venv/bin/pymorph` on macOS and Linux.
+   It prints `PyMorph Studio 0.5.0` (the version can be newer). If the command is not found, activate the virtual environment, or use `.\.venv\Scripts\pymorph.exe` on Windows or `./.venv/bin/pymorph` on macOS and Linux.
 
 2. Check the environment:
 
@@ -1067,7 +1067,7 @@ Use this table as a quick reference after you finish the projects. Every feature
 | MySQL and SQL Server | Add a **MySQL** connection (needs `pymysql`, port 3306) or **SQL Server** connection (needs `pyodbc`, port 1433, schema `dbo`, optional Driver) in **Connections**. Use them like SQLite or PostgreSQL for test, list tables, load, and export. A missing driver shows the pip install hint. | Connections dialog; main tutorial 40 |
 | S3 and SFTP files | Type `s3://bucket/key.csv` (needs `boto3`) or `sftp://user@host/path.csv` (needs `paramiko`; set `PYMORPH_SFTP_PASSWORD` or `PYMORPH_SFTP_KEY`) as the **Load a file** path. File type comes from the extension; preview caps work. The same remote paths work in **Export a file** and upload on Run; split-by-column export stays local. | Main tutorial 40 and 43 |
 | Memory limit warning | Set `PYMORPH_MEMORY_LIMIT_MB` (default 2048). When process memory is above the limit, the last step and run warnings show `Memory use is N MB, above the PYMORPH_MEMORY_LIMIT_MB limit...`. | Main tutorial 40; large-file performance tests |
-| Help and What's new | Click **Help** in the top bar. Tabs show **This project** (name, instructions, parameters, steps), **Tutorial**, **Tutorial projects**, and **What's new** (version `0.4.0` changelog). Markdown renders safely. | Open Help in Project 08, then read What's new |
+| Help and What's new | Click **Help** in the top bar. Tabs show **This project** (name, instructions, parameters, steps), **Tutorial**, **Tutorial projects**, and **What's new** (version `0.5.0` changelog). Markdown renders safely. | Open Help in Project 08, then read What's new |
 | CSV and TSV preview cap | Preview reads at most 20,000 rows from CSV and TSV sources and shows a warning with the total row count. Run reads all rows. The 250 / 500 / 1,000 / 2,000 footer chips change only how many rows are shown on screen. | Main tutorial section 33; try with your own file over 20,000 rows |
 | Parquet and DuckDB preview cap | Preview reads at most 20,000 rows from Parquet and DuckDB sources with a warning; Run uses all rows. Parquet **Row limit** is a real limit in preview and Run. | Main tutorial sections 17, 20, 21 |
 | Column summary and preview rows | Click **Column summary** below the table for type, empty count, distinct count, min, and max for all rows. Use the footer chips to show 250, 500, 1,000, or 2,000 rows. | Project 01 Try this; main tutorial 24 |

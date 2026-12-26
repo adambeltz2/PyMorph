@@ -390,7 +390,7 @@ class BundleImportTests(unittest.TestCase):
         manifest = {
             "format": BUNDLE_FORMAT,
             "format_version": BUNDLE_FORMAT_VERSION,
-            "app_version": "0.4.0",
+            "app_version": __version__,
             "project_name": "Bad",
             "created_at": "2026-01-01T00:00:00Z",
             "project_file": BUNDLE_PROJECT_NAME,

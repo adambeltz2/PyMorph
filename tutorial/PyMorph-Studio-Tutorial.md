@@ -131,7 +131,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.4.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
 - `pymorph` starts the app. It prints `PyMorph Studio is running.` and `Open http://127.0.0.1:3000 in your browser.` and opens the default browser. If the browser does not open, open `http://127.0.0.1:3000` yourself.
 - Press Ctrl+C in the terminal to stop the app.
 - If `pymorph` is not found, the environment is not active. Activate it again, or run the command by its path: `.\.venv\Scripts\pymorph.exe`.
@@ -189,7 +189,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.4.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
 - `pymorph` starts the app and opens your default browser on `http://127.0.0.1:3000`. If the browser does not open, open that address yourself.
 - Press Ctrl+C in Terminal to stop the app.
 - If `pymorph` is not found, activate the environment again, or run `./.venv/bin/pymorph`.
@@ -280,7 +280,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.4.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
 - `pymorph` starts the app on `http://127.0.0.1:3000` and opens the default browser when a desktop display is available. On a computer without a desktop, run `pymorph --no-browser` and open `http://127.0.0.1:3000` from a browser on the same machine.
 - Press Ctrl+C in the terminal to stop the app.
 - If `pymorph` is not found, activate the environment again, or run `./.venv/bin/pymorph`.
@@ -306,7 +306,7 @@ Run these checks in a terminal in the project folder with the virtual environmen
    pymorph --version
    ```
 
-   It prints `PyMorph Studio 0.4.0` (the version can be newer). If the command is not found, activate the virtual environment, or use `.\.venv\Scripts\pymorph.exe` on Windows or `./.venv/bin/pymorph` on macOS and Linux.
+   It prints `PyMorph Studio 0.5.0` (the version can be newer). If the command is not found, activate the virtual environment, or use `.\.venv\Scripts\pymorph.exe` on Windows or `./.venv/bin/pymorph` on macOS and Linux.
 
 2. Check the environment:
 
@@ -1133,7 +1133,7 @@ source .venv/bin/activate           # macOS and Linux
 .venv\Scripts\activate              # Windows Command Prompt
 .\.venv\Scripts\Activate.ps1        # Windows PowerShell
 python -m pip install .
-pymorph --version                   # prints PyMorph Studio 0.4.0
+pymorph --version                   # prints PyMorph Studio 0.5.0
 pymorph                             # start the browser app on http://127.0.0.1:3000
 pymorph --port 3001 --no-browser    # another port, do not open a browser
 pymorph run projects/sales.pymorph --param region=West
@@ -1310,7 +1310,7 @@ Click **Help** in the top bar to open a panel with four tabs:
 - **This project:** the project name, description or instructions, parameters, and a list of steps with summaries. Use this tab to read the instructions saved in a tutorial project.
 - **Tutorial:** the full main tutorial.
 - **Tutorial projects:** the tutorial projects guide.
-- **What's new:** the `CHANGELOG.md` page for the current version (`0.4.0`).
+- **What's new:** the `CHANGELOG.md` page for the current version (`0.5.0`).
 
 Markdown headings, lists, tables, code blocks, and links render as readable text. The Help panel does not run scripts or raw HTML.
 
@@ -1451,7 +1451,7 @@ The workflow also has a `live-databases` job on `ubuntu-latest`. It starts MySQL
 
 ### Release workflow and optional signing
 
-`.github/workflows/release.yml` runs when you push a tag that starts with `v` (for example `v0.4.0`) or when you start it by hand. It has four jobs:
+`.github/workflows/release.yml` runs when you push a tag that starts with `v` (for example `v0.5.0`) or when you start it by hand. It has four jobs:
 
 1. **build-bundles** builds the PyInstaller app on Ubuntu, Windows, and macOS, and uploads `pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, and `pymorph-studio-macos.zip`.
 2. **docker** builds the root `Dockerfile` and pushes it to `ghcr.io/<owner>/<repo>` with the tag name and `latest` on tag pushes. It uses the workflow `GITHUB_TOKEN`.

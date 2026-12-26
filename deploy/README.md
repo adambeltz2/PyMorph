@@ -127,4 +127,4 @@ For secrets used by connections and API steps, use the **Secrets** screen in the
 
 Optional signing secrets: `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD`, `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_SIGN_IDENTITY`, `MACOS_NOTARY_APPLE_ID`, `MACOS_NOTARY_TEAM_ID`, and `MACOS_NOTARY_PASSWORD`. Without them, the bundles are built unsigned and the workflow still succeeds.
 
-Pull the published image with `docker pull ghcr.io/<owner>/<repo>:latest`, or use the tag name such as `v0.4.0`.
+Pull the published image with `docker pull ghcr.io/<owner>/<repo>:latest`, or use the tag name such as `v0.5.0`.

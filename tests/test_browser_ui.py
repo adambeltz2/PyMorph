@@ -125,8 +125,8 @@ class BrowserUITests(unittest.TestCase):
         self.page.click("#helpTabProjects")
         self.wait_text("#helpContent", "Tutorial projects")
         self.page.click("#helpTabChanges")
-        self.wait_text("#helpContent", "0.4.0")
-        self.assertIn("0.4.0", self.page.inner_text("#helpVersion"))
+        self.wait_text("#helpContent", "0.5.0")
+        self.assertIn("0.5.0", self.page.inner_text("#helpVersion"))
         self.close_modal()
 
     def test_step_search_disable_duplicate_notes_and_groups(self):
