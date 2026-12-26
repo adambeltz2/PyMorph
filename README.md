@@ -2,7 +2,9 @@
 
 PyMorph Studio is a local visual data workspace with a Python engine. You build a workflow from steps: load data, join and filter rows, add columns, summarize, check data, and export the result. The app runs in your browser on your own computer, so your data files stay on your computer.
 
-It works with CSV, TSV, text, JSON, XML, Excel, and Parquet files, SQLite, DuckDB, and PostgreSQL databases (MySQL and SQL Server are optional), web APIs, and S3 or SFTP paths. It also has project parameters, run history, a run dashboard across projects, schedules with alerts, saved backups, and a Secrets screen.
+It works with CSV, TSV, text, JSON, XML, Excel, and Parquet files, SQLite, DuckDB, and PostgreSQL databases (MySQL and SQL Server are optional), web APIs, Google Sheets, Google BigQuery, and S3 or SFTP paths. It also has project parameters, run history, a run dashboard across projects, schedules with alerts, saved backups, and a Secrets screen.
+
+Google Sheets and BigQuery connections sign in with a Google service account key and read-only access. No extra packages are needed. See section 16 of the tutorial for setup steps.
 
 ## Requirements
 

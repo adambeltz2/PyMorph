@@ -729,6 +729,13 @@ function stepSummaryBase(step, index) {
   if (step.type === 'api') {
     const conn = apiConnectionById(config.connection);
     const connName = conn ? conn.name : 'choose a connection';
+    const provider = conn ? (conn.provider || 'rest') : 'rest';
+    if (provider === 'google_sheets') {
+      const sheet = String(config.spreadsheet_id || '').trim();
+      const range = String(config.range || '').trim();
+      return `${connName} · ${sheet ? (range ? `${sheet} · ${range}` : sheet) : 'choose a sheet'}`;
+    }
+    if (provider === 'bigquery') return `${connName} · ${config.sql ? 'SQL query' : 'write a SQL query'}`;
     const method = String(config.method || 'GET').toUpperCase();
     const target = String(config.path || '').trim();
     return `${connName} · ${method}${target ? ` ${target}` : ''}`;
@@ -1803,12 +1810,17 @@ function syncApiParamsFromForm(step) {
   });
 }
 
+function apiRequestControlsHtml(config) {
+  let html = '<div class="form-section-row"><span class="form-section-title">Request controls</span></div>';
+  html += `<div class="field-row">${fieldHtml('Timeout (seconds)', `<input id="apiTimeout" class="text-input" type="number" min="1" max="120" step="1" value="${esc(config.timeout ?? '')}" placeholder="Connection default" autocomplete="off">`)}${fieldHtml('Retries', `<input id="apiRetries" class="text-input" type="number" min="0" max="5" step="1" value="${esc(config.retries ?? 0)}" autocomplete="off">`)}</div>`;
+  html += fieldHtml('Retry backoff (seconds)', `<input id="apiRetryBackoff" class="text-input" type="number" min="0" max="10" step="0.1" value="${esc(config.retry_backoff ?? 0.5)}" autocomplete="off">`, 'Retries apply to HTTP 429, 500, 502, 503, and 504 and to connection timeouts. The wait doubles after each try.');
+  return html;
+}
+
 STEP_RENDERERS.api = {
   render(step) {
     const config = step.config;
     const connections = Array.isArray(state.project.api_connections) ? state.project.api_connections : [];
-    if (!Array.isArray(config.params)) config.params = [];
-    if (!config.method) config.method = 'GET';
     const conn = apiConnectionById(config.connection);
     let html = '';
     if (!connections.length) {
@@ -1825,6 +1837,27 @@ STEP_RENDERERS.api = {
       html += `<button type="button" class="btn btn-secondary btn-block" data-action="api-new-connection" data-step-id="${esc(step.id)}">${icon('plus', 15)} Add an API connection</button>`;
       return html;
     }
+    const provider = apiProvider(conn);
+    if (provider === 'google_sheets') {
+      html += callout('Preview and Run both read the sheet with the service account read-only scope.', 'info');
+      html += fieldHtml('Spreadsheet ID or URL', `<input id="apiSpreadsheetId" class="text-input" value="${esc(config.spreadsheet_id || '')}" placeholder="1AbC... or https://docs.google.com/spreadsheets/d/.../edit" autocomplete="off" spellcheck="false">`, 'Paste the full Google Sheets URL or the spreadsheet ID.');
+      html += fieldHtml('Range', `<input id="apiSheetRange" class="text-input" value="${esc(config.range || '')}" placeholder="Sheet1!A1:E" autocomplete="off" spellcheck="false">`, 'Use an A1 range such as <code>Sheet1!A1:E</code> or <code>Sheet1</code>. Leave blank to read <code>A:Z</code> on the first sheet. The first row becomes the column names.');
+      html += fieldHtml('Values', selectHtml('apiSheetValueRender', [
+        { value: 'unformatted', label: 'Unformatted values (numbers and true/false)' }, { value: 'formatted', label: 'Formatted text (as shown in the sheet)' }
+      ], config.value_render || 'unformatted'));
+      html += apiRequestControlsHtml(config);
+      return html;
+    }
+    if (provider === 'bigquery') {
+      html += callout('Preview and Run both run the query with the service account read-only scope.', 'info');
+      html += fieldHtml('Project ID (optional)', `<input id="apiBigQueryProject" class="text-input" value="${esc(config.project || '')}" placeholder="my-project" autocomplete="off" spellcheck="false">`, 'Leave blank to use the <code>project_id</code> from the service account key.');
+      html += `<div class="form-block"><label class="field-label" for="apiBigQuerySql">SQL query</label><textarea id="apiBigQuerySql" class="textarea code-textarea sql-textarea" rows="6" spellcheck="false" autocomplete="off" placeholder="SELECT * FROM \`my-project.dataset.table\` LIMIT 100">${esc(config.sql || '')}</textarea><p class="field-hint">Use standard SQL and the table path with backticks. Reading stops after <strong>Max rows</strong> and shows a warning when more rows exist.</p></div>`;
+      html += `<div class="field-row">${fieldHtml('Location (optional)', `<input id="apiBigQueryLocation" class="text-input" value="${esc(config.location || '')}" placeholder="US" autocomplete="off" spellcheck="false">`, 'Dataset location such as <code>US</code> or <code>EU</code>.')}${fieldHtml('Max rows', `<input id="apiBigQueryMaxRows" class="text-input" type="number" min="1" max="1000000" step="1" value="${esc(config.max_rows ?? 10000)}" autocomplete="off">`)}</div>`;
+      html += apiRequestControlsHtml(config);
+      return html;
+    }
+    if (!Array.isArray(config.params)) config.params = [];
+    if (!config.method) config.method = 'GET';
     const method = String(config.method || 'GET').toUpperCase();
     const sendsBody = ['POST', 'PUT', 'PATCH'].includes(method);
     html += fieldHtml('Method', selectHtml('apiMethod', API_METHOD_ITEMS, method));
@@ -1954,6 +1987,13 @@ STEP_RENDERERS.api = {
     });
     const bindText = (id, key) => on(id, 'input', (event) => { config[key] = event.target.value; markDirty(); renderFlow(false); schedulePreview(380); });
     const bindNumber = (id, key) => on(id, 'input', (event) => { const raw = event.target.value.trim(); const n = Number(raw); config[key] = raw === '' ? '' : (Number.isFinite(n) ? Math.round(n) : raw); markDirty(); schedulePreview(380); });
+    bindText('apiSpreadsheetId', 'spreadsheet_id');
+    bindText('apiSheetRange', 'range');
+    on('apiSheetValueRender', 'change', (event) => { config.value_render = event.target.value; markDirty(); schedulePreview(80); });
+    bindText('apiBigQueryProject', 'project');
+    bindText('apiBigQuerySql', 'sql');
+    bindText('apiBigQueryLocation', 'location');
+    bindNumber('apiBigQueryMaxRows', 'max_rows');
     bindText('apiPageParam', 'page_param');
     bindNumber('apiPageStart', 'page_start');
     bindText('apiPageSizeParam', 'page_size_param');
@@ -3290,21 +3330,26 @@ STEP_RENDERERS.api_export = {
   render(step, index) {
     const config = step.config;
     const connections = Array.isArray(state.project.api_connections) ? state.project.api_connections : [];
+    const restConnections = connections.filter((item) => apiProvider(item) === 'rest');
     if (!Array.isArray(config.params)) config.params = [];
     if (!config.method) config.method = 'POST';
     const conn = apiConnectionById(config.connection);
     const columns = inputColumnsAt(index);
     let html = '';
-    if (!connections.length) {
-      html += callout('No API connections are saved in this project yet. Add a base URL and sign-in details to send rows to a web API.', 'warn', 'alert');
+    if (!restConnections.length) {
+      html += callout('Send to API needs a REST API connection. Add one with a base URL and sign-in details.', 'warn', 'alert');
       html += `<button type="button" class="btn btn-primary btn-block" data-action="api-new-connection" data-step-id="${esc(step.id)}">${icon('plus', 15)} New API connection</button>`;
-      html += `<div class="form-tip" style="margin-top:10px">${icon('info', 15)}<span>API connections are saved with the project. Load steps read responses; this step sends rows.</span></div>`;
+      html += `<div class="form-tip" style="margin-top:10px">${icon('info', 15)}<span>Google Sheets and BigQuery connections read data in Load from API steps. Send to API uses REST connections only.</span></div>`;
       return html;
     }
-    const items = [{ value: '', label: 'Choose a saved API connection…' }].concat(connections.map((item) => ({ value: item.id, label: `${item.name} · ${item.base_url || 'no base URL'}` })));
-    if (config.connection && !conn) items.push({ value: config.connection, label: `${config.connection} (not available)` });
-    html += fieldHtml('Connection', `<div class="input-group"><div class="input-grow">${selectHtml('apiExportConnection', items, config.connection || '')}</div><button type="button" class="btn btn-secondary btn-compact" data-action="manage-apis" title="Manage saved API connections">${icon('api', 15)} Manage</button></div>`, 'API connections are saved with the project.');
+    const items = [{ value: '', label: 'Choose a saved REST API connection…' }].concat(restConnections.map((item) => ({ value: item.id, label: `${item.name} · ${item.base_url || 'no base URL'}` })));
+    if (config.connection && (!conn || apiProvider(conn) !== 'rest')) items.push({ value: config.connection, label: `${conn ? conn.name : config.connection} (not a REST connection)` });
+    html += fieldHtml('Connection', `<div class="input-group"><div class="input-grow">${selectHtml('apiExportConnection', items, config.connection || '')}</div><button type="button" class="btn btn-secondary btn-compact" data-action="manage-apis" title="Manage saved API connections">${icon('api', 15)} Manage</button></div>`, 'Send to API uses REST API connections only.');
     if (config.connection && !conn) html += callout('This API connection is not saved in this project anymore. Choose another connection, or open Manage to add one.', 'warn', 'alert');
+    if (conn && apiProvider(conn) !== 'rest') {
+      html += callout('This is a Google connection. Send to API works with REST API connections only. Choose a REST connection.', 'warn', 'alert');
+      return html;
+    }
     if (!conn) {
       html += `<button type="button" class="btn btn-secondary btn-block" data-action="api-new-connection" data-step-id="${esc(step.id)}">${icon('plus', 15)} Add an API connection</button>`;
       return html;
@@ -6197,27 +6242,41 @@ function addDatabaseStepFromConnection(conn) {
 
 /* ---------------------------------------------------------------- API connections */
 const API_AUTH_LABEL = { none: 'No authentication', bearer: 'Bearer token', basic: 'Basic auth', header: 'API key header' };
+const API_PROVIDER_LABEL = { rest: 'REST API', google_sheets: 'Google Sheets', bigquery: 'Google BigQuery' };
+const API_PROVIDER_DEFAULT_URL = { google_sheets: 'https://sheets.googleapis.com', bigquery: 'https://bigquery.googleapis.com' };
+
+function apiProvider(conn) {
+  const provider = conn && conn.provider ? conn.provider : 'rest';
+  return Object.prototype.hasOwnProperty.call(API_PROVIDER_LABEL, provider) ? provider : 'rest';
+}
 
 function apiConnectionDetail(conn) {
   if (!conn) return '';
+  const provider = apiProvider(conn);
+  if (provider !== 'rest') return `${API_PROVIDER_LABEL[provider]} · Google service account`;
   const base = String(conn.base_url || 'no base URL');
   return `${base} · ${API_AUTH_LABEL[conn.auth_type] || 'No authentication'}`;
 }
 
 function defaultApiDraft() {
-  return { id: '', name: '', base_url: '', auth_type: 'none', token: '', username: '', password: '', header_name: '', header_value: '', headers: [], verify_tls: true, timeout_seconds: 30 };
+  return { id: '', name: '', provider: 'rest', base_url: '', auth_type: 'none', token: '', username: '', password: '', header_name: '', header_value: '', credentials: '', headers: [], verify_tls: true, timeout_seconds: 30 };
 }
 
 function cleanApiDraft(draft) {
   const timeout = Number.parseInt(String(draft.timeout_seconds ?? '').trim(), 10);
-  const headers = (Array.isArray(draft.headers) ? draft.headers : [])
-    .map((item) => ({ name: String((item && item.name) || '').trim(), value: String((item && item.value) || '') }))
-    .filter((item) => item.name);
-  const auth = Object.prototype.hasOwnProperty.call(API_AUTH_LABEL, draft.auth_type) ? draft.auth_type : 'none';
+  const provider = Object.prototype.hasOwnProperty.call(API_PROVIDER_LABEL, draft.provider) ? draft.provider : 'rest';
+  const rest = provider === 'rest';
+  const headers = (!rest
+    ? []
+    : (Array.isArray(draft.headers) ? draft.headers : [])
+      .map((item) => ({ name: String((item && item.name) || '').trim(), value: String((item && item.value) || '') }))
+      .filter((item) => item.name));
+  const auth = rest ? (Object.prototype.hasOwnProperty.call(API_AUTH_LABEL, draft.auth_type) ? draft.auth_type : 'none') : 'service_account';
   return {
-    id: draft.id || '', name: String(draft.name || '').trim(), base_url: String(draft.base_url || '').trim(), auth_type: auth,
-    token: String(draft.token || ''), username: String(draft.username || '').trim(), password: String(draft.password || ''),
-    header_name: String(draft.header_name || '').trim(), header_value: String(draft.header_value || ''), headers,
+    id: draft.id || '', name: String(draft.name || '').trim(), provider, base_url: String(draft.base_url || '').trim(), auth_type: auth,
+    token: rest ? String(draft.token || '') : '', username: rest ? String(draft.username || '').trim() : '', password: rest ? String(draft.password || '') : '',
+    header_name: rest ? String(draft.header_name || '').trim() : '', header_value: rest ? String(draft.header_value || '') : '',
+    credentials: rest ? '' : String(draft.credentials || ''), headers,
     verify_tls: draft.verify_tls !== false,
     timeout_seconds: Number.isFinite(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 30
   };
@@ -6237,6 +6296,9 @@ function apiConnectionById(id) {
 
 function defaultApiConfig(connectionId = '') {
   const conn = apiConnectionById(connectionId) || ((state.project.api_connections || [])[0] || null);
+  const provider = apiProvider(conn);
+  if (provider === 'google_sheets') return { connection: conn.id, spreadsheet_id: '', range: '', value_render: 'unformatted', timeout: '', retries: 0, retry_backoff: 0.5 };
+  if (provider === 'bigquery') return { connection: conn.id, project: '', sql: '', location: '', max_rows: 10000, timeout: '', retries: 0, retry_backoff: 0.5 };
   return { connection: conn ? conn.id : '', method: 'GET', path: '', params: [], body_type: 'json', body: '', response_format: 'auto', record_path: '', flatten: true, pagination: 'none', page_param: 'page', page_start: 1, page_size_param: 'page_size', page_size: 100, offset_param: 'offset', max_pages: 50 };
 }
 
@@ -6271,7 +6333,7 @@ function apiListHtml() {
   return `<div class="modal-backdrop"><div class="modal connections-modal" role="dialog" aria-modal="true" aria-label="API connections">
     <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon" style="color:#6d28d9;background:#ede9fe">${icon('api', 18)}</span><div><h3>API connections</h3><p>Saved with this project. Use them in Load from API steps.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close">${icon('x', 18)}</button></div>
     <div class="modal-body">
-      ${connections.length ? `<div class="conn-list">${rows}</div><p class="field-hint" style="margin-top:12px">Tokens, passwords, and header values are stored in the project file unless you enter an environment variable such as <code>${esc(tokenExample)}</code>. Set it in your environment or in a <code>.env</code> file in the project folder. GET requests run in preview and Run. POST, PUT, PATCH, and DELETE requests run only when you press Run.</p>` : `<div class="conn-empty"><span class="state-icon" style="color:#6d28d9;background:#ede9fe">${icon('api', 23)}</span><h3>No API connections saved yet</h3><p>Add a web API with a base URL and sign-in details. A Load from API step can read JSON, XML, or CSV responses. GET requests run in preview; other methods run only when you press Run.</p></div>`}
+      ${connections.length ? `<div class="conn-list">${rows}</div><p class="field-hint" style="margin-top:12px">REST tokens, passwords, and header values are stored in the project file unless you enter an environment variable such as <code>${esc(tokenExample)}</code>. Google Sheets and BigQuery use a service account key. Set environment variables in your environment or in a <code>.env</code> file in the project folder. GET requests run in preview and Run. POST, PUT, PATCH, and DELETE requests run only when you press Run.</p>` : `<div class="conn-empty"><span class="state-icon" style="color:#6d28d9;background:#ede9fe">${icon('api', 23)}</span><h3>No API connections saved yet</h3><p>Add a REST API, Google Sheets, or Google BigQuery connection. A Load from API step can read JSON, XML, CSV, Google Sheets ranges, or BigQuery queries.</p></div>`}
     </div>
     <div class="modal-foot conn-foot">
       <button type="button" class="btn btn-secondary" data-action="api-add">${icon('plus', 15)} New API connection</button>
@@ -6289,6 +6351,8 @@ function openApiEditor(existingId = null, options = {}) {
     const existing = apiConnectionById(existingId);
     if (!existing) return;
     draft = clone(existing);
+    if (!draft.provider) draft.provider = 'rest';
+    if (draft.credentials === undefined) draft.credentials = '';
     if (!Array.isArray(draft.headers)) draft.headers = [];
     if (draft.verify_tls === undefined) draft.verify_tls = true;
     editingId = existingId;
@@ -6305,32 +6369,45 @@ function openApiEditor(existingId = null, options = {}) {
 
 function apiEditorHtml() {
   const draft = apiUI.draft;
+  const provider = Object.prototype.hasOwnProperty.call(API_PROVIDER_LABEL, draft.provider) ? draft.provider : 'rest';
+  const rest = provider === 'rest';
   const auth = draft.auth_type || 'none';
   const title = apiUI.editingId ? 'Edit API connection' : 'New API connection';
   const tokenExample = '${API_TOKEN}';
   const passwordExample = '${API_PASSWORD}';
   const keyExample = '${API_KEY}';
+  const credentialExample = '${GOOGLE_SERVICE_ACCOUNT_JSON}';
   let fields = `<div class="form-block"><label class="field-label" for="apiConnName">Connection name</label><input id="apiConnName" class="text-input" value="${esc(draft.name || '')}" placeholder="Sales API" maxlength="80" autocomplete="off" spellcheck="false"></div>`;
-  fields += fieldHtml('Base URL', `<input id="apiBaseUrl" class="text-input" value="${esc(draft.base_url || '')}" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">`, 'Start with <code>http://</code> or <code>https://</code>. Include the base path; each step adds its own path.');
-  fields += fieldHtml('Authentication', selectHtml('apiAuthType', [
-    { value: 'none', label: 'No authentication' }, { value: 'bearer', label: 'Bearer token' }, { value: 'basic', label: 'Basic auth' }, { value: 'header', label: 'API key header' }
-  ], auth));
-  if (auth === 'bearer') {
-    fields += fieldHtml('Bearer token', `<input id="apiToken" class="text-input" type="password" value="${esc(draft.token || '')}" placeholder="Token or ${esc(tokenExample)}" autocomplete="new-password" spellcheck="false">`, `Stored in the project file. To keep it out of the file, enter <code>${esc(tokenExample)}</code> and set it in your environment or in a <code>.env</code> file in the project folder.`);
-  } else if (auth === 'basic') {
-    fields += fieldHtml('User name', `<input id="apiUsername" class="text-input" value="${esc(draft.username || '')}" placeholder="api_user" autocomplete="off" spellcheck="false">`);
-    fields += fieldHtml('Password', `<input id="apiPassword" class="text-input" type="password" value="${esc(draft.password || '')}" placeholder="Password or ${esc(passwordExample)}" autocomplete="new-password" spellcheck="false">`, `Stored in the project file. To keep it out of the file, enter <code>${esc(passwordExample)}</code> and set it in your environment or in a <code>.env</code> file in the project folder.`);
-  } else if (auth === 'header') {
-    fields += fieldHtml('Header name', `<input id="apiHeaderName" class="text-input" value="${esc(draft.header_name || '')}" placeholder="X-API-Key" autocomplete="off" spellcheck="false">`);
-    fields += fieldHtml('Header value', `<input id="apiHeaderValue" class="text-input" type="password" value="${esc(draft.header_value || '')}" placeholder="Key or ${esc(keyExample)}" autocomplete="new-password" spellcheck="false">`, `Stored in the project file. To keep it out of the file, enter <code>${esc(keyExample)}</code> and set it in your environment or in a <code>.env</code> file in the project folder.`);
+  fields += fieldHtml('Connector', selectHtml('apiProvider', [
+    { value: 'rest', label: 'REST API (JSON, XML, or CSV)' }, { value: 'google_sheets', label: 'Google Sheets' }, { value: 'bigquery', label: 'Google BigQuery' }
+  ], provider), 'Google Sheets and BigQuery sign in with a Google service account and read-only access.');
+  if (rest) {
+    fields += fieldHtml('Base URL', `<input id="apiBaseUrl" class="text-input" value="${esc(draft.base_url || '')}" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">`, 'Start with <code>http://</code> or <code>https://</code>. Include the base path; each step adds its own path.');
+    fields += fieldHtml('Authentication', selectHtml('apiAuthType', [
+      { value: 'none', label: 'No authentication' }, { value: 'bearer', label: 'Bearer token' }, { value: 'basic', label: 'Basic auth' }, { value: 'header', label: 'API key header' }
+    ], auth));
+    if (auth === 'bearer') {
+      fields += fieldHtml('Bearer token', `<input id="apiToken" class="text-input" type="password" value="${esc(draft.token || '')}" placeholder="Token or ${esc(tokenExample)}" autocomplete="new-password" spellcheck="false">`, `Stored in the project file. To keep it out of the file, enter <code>${esc(tokenExample)}</code> and set it in your environment or in a <code>.env</code> file in the project folder.`);
+    } else if (auth === 'basic') {
+      fields += fieldHtml('User name', `<input id="apiUsername" class="text-input" value="${esc(draft.username || '')}" placeholder="api_user" autocomplete="off" spellcheck="false">`);
+      fields += fieldHtml('Password', `<input id="apiPassword" class="text-input" type="password" value="${esc(draft.password || '')}" placeholder="Password or ${esc(passwordExample)}" autocomplete="new-password" spellcheck="false">`, `Stored in the project file. To keep it out of the file, enter <code>${esc(passwordExample)}</code> and set it in your environment or in a <code>.env</code> file in the project folder.`);
+    } else if (auth === 'header') {
+      fields += fieldHtml('Header name', `<input id="apiHeaderName" class="text-input" value="${esc(draft.header_name || '')}" placeholder="X-API-Key" autocomplete="off" spellcheck="false">`);
+      fields += fieldHtml('Header value', `<input id="apiHeaderValue" class="text-input" type="password" value="${esc(draft.header_value || '')}" placeholder="Key or ${esc(keyExample)}" autocomplete="new-password" spellcheck="false">`, `Stored in the project file. To keep it out of the file, enter <code>${esc(keyExample)}</code> and set it in your environment or in a <code>.env</code> file in the project folder.`);
+    }
+    const headers = Array.isArray(draft.headers) ? draft.headers : [];
+    fields += `<div class="form-block api-kv"><div class="form-section-row"><span class="form-section-title">Extra headers</span><span class="count-badge">${headers.length}</span></div>`;
+    headers.forEach((header, i) => {
+      fields += `<div class="api-kv-row"><input class="text-input" data-api-header-name="${i}" value="${esc((header && header.name) || '')}" placeholder="Header name" aria-label="Header name" autocomplete="off" spellcheck="false"><input class="text-input" data-api-header-value="${i}" value="${esc((header && header.value) || '')}" placeholder="Header value" aria-label="Header value" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn tiny subtle danger-hover" data-action="api-remove-header" data-index="${i}" title="Remove header">${icon('x', 14)}</button></div>`;
+    });
+    fields += `<button type="button" class="btn btn-dashed" data-action="api-add-header">${icon('plus', 15)} Add header</button><p class="field-hint">Sent with every request. Values can use environment variables, such as <code>${esc(keyExample)}</code>.</p></div>`;
+  } else {
+    const defaultUrl = API_PROVIDER_DEFAULT_URL[provider] || '';
+    fields += fieldHtml('API base URL (optional)', `<input id="apiBaseUrl" class="text-input" value="${esc(draft.base_url || '')}" placeholder="${esc(defaultUrl)}" autocomplete="off" spellcheck="false">`, `Leave blank to use <code>${esc(defaultUrl)}</code>. Set it only for a proxy or a local test server.`);
+    fields += `<div class="form-block"><label class="field-label">Authentication</label><div class="form-tip">${icon('info', 15)}<span>Google service account with read-only access. PyMorph signs in with the key below and keeps the access token in memory.</span></div></div>`;
+    fields += `<div class="form-block"><label class="field-label" for="apiCredentials">Service account key JSON</label><textarea id="apiCredentials" class="textarea code-textarea" rows="6" spellcheck="false" autocomplete="off" placeholder='{"type": "service_account", ...}'>${esc(draft.credentials || '')}</textarea><p class="field-hint">Paste the Google service account key JSON. To keep the key out of the project file, enter <code>${esc(credentialExample)}</code> and set that variable to the key JSON or to a path such as <code>keys/service-account.json</code>. The key needs the read-only scope for ${esc(API_PROVIDER_LABEL[provider])}.</p></div>`;
   }
-  const headers = Array.isArray(draft.headers) ? draft.headers : [];
-  fields += `<div class="form-block api-kv"><div class="form-section-row"><span class="form-section-title">Extra headers</span><span class="count-badge">${headers.length}</span></div>`;
-  headers.forEach((header, i) => {
-    fields += `<div class="api-kv-row"><input class="text-input" data-api-header-name="${i}" value="${esc((header && header.name) || '')}" placeholder="Header name" aria-label="Header name" autocomplete="off" spellcheck="false"><input class="text-input" data-api-header-value="${i}" value="${esc((header && header.value) || '')}" placeholder="Header value" aria-label="Header value" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn tiny subtle danger-hover" data-action="api-remove-header" data-index="${i}" title="Remove header">${icon('x', 14)}</button></div>`;
-  });
-  fields += `<button type="button" class="btn btn-dashed" data-action="api-add-header">${icon('plus', 15)} Add header</button><p class="field-hint">Sent with every request. Values can use environment variables, such as <code>${esc(keyExample)}</code>.</p></div>`;
-  fields += `<div class="field-row api-field-row">${fieldHtml('Timeout (seconds)', `<input id="apiTimeout" class="text-input" type="number" min="1" max="120" value="${esc(draft.timeout_seconds ?? 30)}" autocomplete="off">`)}<div class="form-block"><label class="check-line" style="margin-top:22px"><input type="checkbox" id="apiVerifyTls" class="chk" ${draft.verify_tls !== false ? 'checked' : ''}><span>Verify TLS certificates</span></label><p class="field-hint">Turn off only for a local test server.</p></div></div>`;
+  fields += `<div class="field-row api-field-row">${fieldHtml('Timeout (seconds)', `<input id="apiConnTimeout" class="text-input" type="number" min="1" max="120" value="${esc(draft.timeout_seconds ?? 30)}" autocomplete="off">`)}<div class="form-block"><label class="check-line" style="margin-top:22px"><input type="checkbox" id="apiConnVerifyTls" class="chk" ${draft.verify_tls !== false ? 'checked' : ''}><span>Verify TLS certificates</span></label><p class="field-hint">Turn off only for a local test server.</p></div></div>`;
   const testing = !!apiUI.testing;
   const errorHtml = apiUI.error ? `<div class="fb-error show" style="margin:0 0 10px">${esc(apiUI.error)}</div>` : '';
   const test = apiUI.testState;
@@ -6356,15 +6433,17 @@ function syncApiDraftFromForm() {
   const val = (id, fallback) => { const el = document.getElementById(id); return el ? el.value : fallback; };
   const checked = (id) => { const el = document.getElementById(id); return el ? el.checked : undefined; };
   if (document.getElementById('apiConnName')) draft.name = val('apiConnName');
+  if (document.getElementById('apiProvider')) draft.provider = val('apiProvider');
   if (document.getElementById('apiBaseUrl')) draft.base_url = val('apiBaseUrl');
+  if (document.getElementById('apiCredentials')) draft.credentials = val('apiCredentials');
   if (document.getElementById('apiAuthType')) draft.auth_type = val('apiAuthType');
   if (document.getElementById('apiToken')) draft.token = val('apiToken');
   if (document.getElementById('apiUsername')) draft.username = val('apiUsername');
   if (document.getElementById('apiPassword')) draft.password = val('apiPassword');
   if (document.getElementById('apiHeaderName')) draft.header_name = val('apiHeaderName');
   if (document.getElementById('apiHeaderValue')) draft.header_value = val('apiHeaderValue');
-  if (document.getElementById('apiTimeout')) draft.timeout_seconds = val('apiTimeout');
-  if (document.getElementById('apiVerifyTls')) draft.verify_tls = checked('apiVerifyTls');
+  if (document.getElementById('apiConnTimeout')) draft.timeout_seconds = val('apiConnTimeout');
+  if (document.getElementById('apiConnVerifyTls')) draft.verify_tls = checked('apiConnVerifyTls');
   if (!Array.isArray(draft.headers)) draft.headers = [];
   $$('[data-api-header-name]').forEach((input) => {
     const index = Number(input.dataset.apiHeaderName);
@@ -6378,14 +6457,24 @@ function syncApiDraftFromForm() {
 
 function validateApiDraft(draft) {
   if (!String(draft.name || '').trim()) return 'Enter a connection name.';
+  const provider = Object.prototype.hasOwnProperty.call(API_PROVIDER_LABEL, draft.provider) ? draft.provider : 'rest';
   const base = String(draft.base_url || '').trim();
-  let parsed = null;
-  try { parsed = new URL(base); } catch (error) { parsed = null; }
-  if (!parsed || !['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) return 'Enter a base URL that starts with http:// or https:// and includes a host name.';
-  if (draft.auth_type === 'bearer' && !String(draft.token || '').trim()) return 'Enter a bearer token. You can use an environment variable such as ${API_TOKEN}.';
-  if (draft.auth_type === 'basic' && !String(draft.username || '').trim()) return 'Enter the basic auth user name.';
-  if (draft.auth_type === 'header' && !String(draft.header_name || '').trim()) return 'Enter the API key header name.';
-  if (draft.auth_type === 'header' && !String(draft.header_value || '').trim()) return 'Enter the API key value. You can use an environment variable such as ${API_KEY}.';
+  if (provider !== 'rest') {
+    if (!String(draft.credentials || '').trim()) return 'Enter the Google service account key JSON. You can use an environment variable such as ${GOOGLE_SERVICE_ACCOUNT_JSON}.';
+    if (base) {
+      let parsed = null;
+      try { parsed = new URL(base); } catch (error) { parsed = null; }
+      if (!parsed || !['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) return 'Enter a base URL that starts with http:// or https:// and includes a host name.';
+    }
+  } else {
+    let parsed = null;
+    try { parsed = new URL(base); } catch (error) { parsed = null; }
+    if (!parsed || !['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) return 'Enter a base URL that starts with http:// or https:// and includes a host name.';
+    if (draft.auth_type === 'bearer' && !String(draft.token || '').trim()) return 'Enter a bearer token. You can use an environment variable such as ${API_TOKEN}.';
+    if (draft.auth_type === 'basic' && !String(draft.username || '').trim()) return 'Enter the basic auth user name.';
+    if (draft.auth_type === 'header' && !String(draft.header_name || '').trim()) return 'Enter the API key header name.';
+    if (draft.auth_type === 'header' && !String(draft.header_value || '').trim()) return 'Enter the API key value. You can use an environment variable such as ${API_KEY}.';
+  }
   const timeout = Number(draft.timeout_seconds);
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 120) return 'Timeout must be a whole number between 1 and 120 seconds.';
   for (const header of (draft.headers || [])) {
@@ -6400,6 +6489,16 @@ function bindApiEditor() {
   if (!apiUI || apiUI.view !== 'form') return;
   on('apiTestBtn', 'click', testApiFromEditor);
   on('apiSaveBtn', 'click', saveApiFromEditor);
+  on('apiProvider', 'change', (event) => {
+    syncApiDraftFromForm();
+    const provider = event.target.value;
+    apiUI.draft.provider = provider;
+    if (provider !== 'rest') apiUI.draft.auth_type = 'service_account';
+    else if (!Object.prototype.hasOwnProperty.call(API_AUTH_LABEL, apiUI.draft.auth_type) || apiUI.draft.auth_type === 'service_account') apiUI.draft.auth_type = 'none';
+    apiUI.error = '';
+    apiUI.testState = null;
+    renderApisModal();
+  });
   on('apiAuthType', 'change', (event) => {
     syncApiDraftFromForm();
     apiUI.draft.auth_type = event.target.value;
@@ -6488,7 +6587,7 @@ function saveApiFromEditor() {
 async function deleteApiById(id) {
   const conn = apiConnectionById(id);
   if (!conn) return;
-  const referencing = state.project.steps.filter((item) => item.type === 'api' && (item.config || {}).connection === id);
+  const referencing = state.project.steps.filter((item) => (item.type === 'api' || item.type === 'api_export') && (item.config || {}).connection === id);
   let message = `“${conn.name}” will be removed from this project.`;
   if (referencing.length) {
     message = `“${conn.name}” is used by ${referencing.length === 1 ? `“${referencing[0].name}”` : `${referencing.length} steps`}. If you delete it, ${referencing.length === 1 ? 'that step' : 'those steps'} cannot run until you choose another connection.`;
@@ -6510,7 +6609,9 @@ function addApiStepFromConnection(conn) {
     name: uniqueStepName(`Load from ${conn.name}`),
     config: defaultApiConfig(conn.id)
   });
-  toast(`Added an API step for “${conn.name}”. Pick a method and path, then preview.`, 'info', 4200);
+  const provider = apiProvider(conn);
+  const hint = provider === 'google_sheets' ? 'Pick a sheet and range, then preview.' : (provider === 'bigquery' ? 'Write a SQL query, then preview.' : 'Pick a method and path, then preview.');
+  toast(`Added an API step for “${conn.name}”. ${hint}`, 'info', 4200);
 }
 
 /* ---------------------------------------------------------------- Uploads */

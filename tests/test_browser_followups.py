@@ -670,6 +670,127 @@ class BrowserFollowupUITests(unittest.TestCase):
         page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
         self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "dashboardBtn")
 
+    def test_google_sheets_and_bigquery_connections_in_ui(self):
+        page = self.page
+        projects_dir = self.home / "projects"
+        projects_dir.mkdir(parents=True, exist_ok=True)
+        (projects_dir / "google_ui_sales.csv").write_text("id,amount\n1,10\n", encoding="utf-8")
+        project_path = "projects/ui_followup_google.pymorph"
+        page.evaluate(
+            """async () => {
+                const project = {
+                    version: 1, name: 'Google Test', description: '', params: [], connections: [], api_connections: [],
+                    steps: [{ id: 'src', type: 'source', name: 'Load sales', config: { path: 'google_ui_sales.csv', format: 'csv' } }],
+                    groups: [], notes: []
+                };
+                await postJson('/api/project/save', { project, path: 'projects/ui_followup_google.pymorph' });
+            }"""
+        )
+        self.open_via_api(project_path)
+
+        page.click("#apisBtn")
+        page.wait_for_selector("#modalRoot [data-action='api-add']")
+        page.click("#modalRoot [data-action='api-add']")
+        page.wait_for_selector("#apiProvider")
+        self.assertIsNotNone(page.query_selector("#apiAuthType"))
+        page.fill("#apiConnName", "Team Sheet")
+        page.select_option("#apiProvider", "google_sheets")
+        page.wait_for_selector("#apiCredentials")
+        self.assertIsNone(page.query_selector("#apiAuthType"))
+        self.assertIsNotNone(page.query_selector("#apiBaseUrl"))
+        # An empty key is blocked before save.
+        page.click("#apiSaveBtn")
+        self.wait_text("#modalRoot .fb-error", "Enter the Google service account key JSON")
+        sheet_key = '{"type":"service_account","client_email":"ui@example.test","project_id":"ui-proj"}'
+        page.fill("#apiCredentials", sheet_key)
+        page.click("#apiSaveBtn")
+        page.wait_for_selector("#modalRoot .conn-row", has_text="Team Sheet")
+        self.wait_text("#toastRoot", "Saved API connection")
+        conn = page.evaluate("() => state.project.api_connections.find((item) => item.name === 'Team Sheet')")
+        self.assertEqual(conn.get("provider"), "google_sheets")
+        self.assertEqual(conn.get("auth_type"), "service_account")
+        self.assertEqual(conn.get("credentials"), sheet_key)
+        self.assertEqual(conn.get("token"), "")
+
+        row = page.locator("#modalRoot .conn-row", has_text="Team Sheet")
+        self.assertIn("Google Sheets · Google service account", row.inner_text())
+        row.locator("[data-action='api-use']").click()
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.wait_text("#toastRoot", "Added an API step")
+        page.wait_for_selector("#apiSpreadsheetId")
+        self.assertIsNotNone(page.query_selector("#apiSheetRange"))
+        self.assertIsNotNone(page.query_selector("#apiSheetValueRender"))
+        sheet_url = "https://docs.google.com/spreadsheets/d/1AbC_sheet-XYZ/edit#gid=0"
+        page.fill("#apiSpreadsheetId", sheet_url)
+        page.fill("#apiSheetRange", "Sheet1!A1:E")
+        page.select_option("#apiSheetValueRender", "formatted")
+        sheet_config = page.evaluate(
+            "() => { const step = state.project.steps.find((item) => item.name === 'Load from Team Sheet'); return step && step.config; }"
+        )
+        self.assertEqual(sheet_config.get("spreadsheet_id"), sheet_url)
+        self.assertEqual(sheet_config.get("range"), "Sheet1!A1:E")
+        self.assertEqual(sheet_config.get("value_render"), "formatted")
+
+        # Add a BigQuery connection and use it in a step.
+        page.click("#apisBtn")
+        page.wait_for_selector("#modalRoot [data-action='api-add']")
+        page.click("#modalRoot [data-action='api-add']")
+        page.wait_for_selector("#apiProvider")
+        page.fill("#apiConnName", "Warehouse")
+        page.select_option("#apiProvider", "bigquery")
+        page.wait_for_selector("#apiCredentials")
+        page.fill("#apiCredentials", "${GOOGLE_BQ_KEY}")
+        page.click("#apiSaveBtn")
+        page.wait_for_selector("#modalRoot .conn-row", has_text="Warehouse")
+        self.wait_text("#toastRoot", "Saved API connection")
+        bq_conn = page.evaluate("() => state.project.api_connections.find((item) => item.name === 'Warehouse')")
+        self.assertEqual(bq_conn.get("provider"), "bigquery")
+        self.assertEqual(bq_conn.get("credentials"), "${GOOGLE_BQ_KEY}")
+        self.assertEqual(bq_conn.get("auth_type"), "service_account")
+
+        row = page.locator("#modalRoot .conn-row", has_text="Warehouse")
+        self.assertIn("Google BigQuery · Google service account", row.inner_text())
+        row.locator("[data-action='api-use']").click()
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        page.wait_for_selector("#apiBigQuerySql")
+        # The connection dialog timeout field must not clash with the step timeout field.
+        self.assertIsNotNone(page.query_selector("#inspectorScroll #apiTimeout"))
+        self.assertIsNotNone(page.query_selector("#apiBigQueryProject"))
+        self.assertIsNotNone(page.query_selector("#apiBigQueryLocation"))
+        self.assertIsNotNone(page.query_selector("#apiBigQueryMaxRows"))
+        page.fill("#apiBigQueryProject", "other-proj")
+        page.locator("#apiBigQuerySql").fill("SELECT 1 AS one")
+        page.fill("#apiBigQueryLocation", "EU")
+        page.fill("#apiBigQueryMaxRows", "250")
+        bq_config = page.evaluate(
+            "() => { const step = state.project.steps.find((item) => item.name === 'Load from Warehouse'); return step && step.config; }"
+        )
+        self.assertEqual(bq_config.get("project"), "other-proj")
+        self.assertEqual(bq_config.get("sql"), "SELECT 1 AS one")
+        self.assertEqual(bq_config.get("location"), "EU")
+        self.assertEqual(bq_config.get("max_rows"), 250)
+
+        # Send to API accepts REST connections only, so it does not offer the Google ones.
+        page.click("#sidebarAddBtn")
+        page.wait_for_selector("#modalRoot [data-type='api_export']")
+        page.click("#modalRoot [data-type='api_export']")
+        page.wait_for_selector(".step-link.is-selected")
+        self.assertIn("Send to API needs a REST API connection", page.inner_text("#inspectorScroll"))
+
+        with page.expect_response(lambda r: "/api/project/save" in r.url and r.request.method == "POST") as save_info:
+            page.click("#saveBtn")
+        self.assertEqual(save_info.value.status, 200)
+        saved = json.loads(self.abs_path(project_path).read_text(encoding="utf-8"))
+        connections = {item["name"]: item for item in saved["api_connections"]}
+        self.assertEqual(connections["Team Sheet"]["provider"], "google_sheets")
+        self.assertEqual(connections["Team Sheet"]["credentials"], sheet_key)
+        self.assertEqual(connections["Warehouse"]["provider"], "bigquery")
+        self.assertEqual(connections["Warehouse"]["credentials"], "${GOOGLE_BQ_KEY}")
+        steps = {item["name"]: item for item in saved["steps"]}
+        self.assertEqual(steps["Load from Team Sheet"]["config"]["value_render"], "formatted")
+        self.assertEqual(steps["Load from Warehouse"]["config"]["sql"], "SELECT 1 AS one")
+        self.assertEqual(steps["Load from Warehouse"]["config"]["max_rows"], 250)
+
     def test_accessibility_modal_focus_contrast_and_css(self):
         page = self.page
 

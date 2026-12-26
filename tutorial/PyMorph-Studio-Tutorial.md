@@ -777,6 +777,23 @@ Use **Load from API** to call a web service and turn its response into rows. The
 - **Saved with the project.** API connections live in `api_connections` in the `.pymorph` file. They are separate from database `connections`. A step refers to one by its `id`.
 - **No extra packages.** API calls, JSON, XML, and CSV parsing use only the Python standard library.
 
+### Google Sheets and BigQuery connections
+
+You can also read Google Sheets and Google BigQuery through a saved API connection. Both use a Google service account with read-only access. No extra packages are needed.
+
+1. In the Google Cloud console, create a service account and a JSON key for it. Enable the Google Sheets API or the BigQuery API for the project.
+2. Share the Google Sheet with the service account email (Viewer is enough), or give the service account a BigQuery role that can read the data.
+3. In **APIs → New API connection**, choose **Connector**: **Google Sheets** or **Google BigQuery**.
+4. Paste the service account key JSON in **Service account key JSON**. To keep the key out of the project file, enter `${GOOGLE_SERVICE_ACCOUNT_JSON}` (or another name) and set that variable to the key JSON or to a path such as `keys/service-account.json`. Keep the key file out of shared folders.
+5. Leave **API base URL** blank for Google. Set it only for a proxy or a local test server.
+6. Click **Test connection**. PyMorph signs in with the service account and shows the read-only scope. The access token stays in memory and is reused until shortly before it expires.
+7. Add a **Load from API** step and choose the connection:
+   - **Google Sheets:** enter the **Spreadsheet ID or URL** and a **Range** such as `Sheet1!A1:E`. Leave the range blank to read `A:Z` on the first sheet. The first row becomes the column names. Choose **Unformatted values** to keep numbers and true/false, or **Formatted text** to read values as shown in the sheet.
+   - **Google BigQuery:** enter the **Project ID** (leave it blank to use `project_id` from the key), a standard **SQL query**, an optional **Location** such as `US` or `EU`, and **Max rows** (default 10000, up to 1000000). Reading stops at Max rows and shows a warning when more rows exist. Rows are read in pages from BigQuery.
+8. Preview and Run both read the data. Google steps use only read access. Errors show the Google message without the key. **Send to API** works with REST API connections only.
+
+- **Secrets in bundles and docs.** The service account key is treated as a secret. Project bundles blank it unless it is an environment placeholder, and workflow docs do not print it.
+
 ## 17. Read and write Parquet files
 
 Use Parquet as a file format in **Load file** and **Export a file**. Parquet is a columnar file format. It keeps column names and basic types: whole numbers, decimal numbers, true/false, and text. Dates and nested values are stored as text.
@@ -1372,6 +1389,13 @@ The **Connections** editor includes **MySQL** and **SQL Server** next to SQLite,
 - The file type comes from the file extension, just like a local path: CSV, TSV, JSON, XML, Parquet, or Excel. Preview caps and warnings work the same way.
 - **Export to S3 or SFTP:** in an **Export a file** step, enter a path such as `s3://my-bucket/folder/orders.csv` or `sftp://user@server.example.com:22/data/orders.csv`. Use the same `boto3` or `paramiko` package and the same `PYMORPH_SFTP_PASSWORD` or `PYMORPH_SFTP_KEY` setting as loading. Missing SFTP folders are created. The file format comes from the extension. **Split by column** works for local folders only; a remote path with split-by-column stops with a clear error. Preview does not upload; press Run to upload.
 - Without the optional package, the source or export step shows a message with the pip install command. The default unit tests use fake S3 and SFTP modules. `tests/test_live_services.py` also checks real `boto3` against a local `moto` S3 server and real `paramiko` against a local SFTP server when those packages are installed (`python -m pip install ".[dev]"`). A real bucket or SSH server is still needed for your own data.
+
+### Google Sheets and BigQuery
+
+- **Add a Google connection:** in **APIs → New API connection**, choose **Connector**: **Google Sheets** or **Google BigQuery**. Enter the service account key JSON or an environment placeholder such as `${GOOGLE_SERVICE_ACCOUNT_JSON}`. See section 16 for the setup steps.
+- **Google Sheets:** in a **Load from API** step, enter the spreadsheet ID or full URL and a range such as `Sheet1!A1:E`. The first row becomes column names. Choose unformatted values or formatted text.
+- **Google BigQuery:** in a **Load from API** step, enter the project ID (optional), a standard SQL query, an optional location, and Max rows. Rows are read in pages and converted to numbers, true/false, and text. Results that pass Max rows show a warning.
+- **Read-only and secrets:** both connectors request read-only access. The key stays out of errors, workflow docs, and project bundles (unless it is an environment placeholder). Send to API keeps using REST connections only. Local tests in `tests/test_google_connectors.py` use a fake Google server, so no Google account is needed to run them.
 
 ### Large file safety
 
