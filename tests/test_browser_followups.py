@@ -704,7 +704,7 @@ class BrowserFollowupUITests(unittest.TestCase):
         sheet_key = '{"type":"service_account","client_email":"ui@example.test","project_id":"ui-proj"}'
         page.fill("#apiCredentials", sheet_key)
         page.click("#apiSaveBtn")
-        page.wait_for_selector("#modalRoot .conn-row", has_text="Team Sheet")
+        page.locator("#modalRoot .conn-row", has_text="Team Sheet").wait_for()
         self.wait_text("#toastRoot", "Saved API connection")
         conn = page.evaluate("() => state.project.api_connections.find((item) => item.name === 'Team Sheet')")
         self.assertEqual(conn.get("provider"), "google_sheets")
@@ -741,7 +741,7 @@ class BrowserFollowupUITests(unittest.TestCase):
         page.wait_for_selector("#apiCredentials")
         page.fill("#apiCredentials", "${GOOGLE_BQ_KEY}")
         page.click("#apiSaveBtn")
-        page.wait_for_selector("#modalRoot .conn-row", has_text="Warehouse")
+        page.locator("#modalRoot .conn-row", has_text="Warehouse").wait_for()
         self.wait_text("#toastRoot", "Saved API connection")
         bq_conn = page.evaluate("() => state.project.api_connections.find((item) => item.name === 'Warehouse')")
         self.assertEqual(bq_conn.get("provider"), "bigquery")
