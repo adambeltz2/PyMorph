@@ -1038,11 +1038,24 @@ The headless scheduler uses the same saved schedules, project run lock, run guar
 
 For a single project at a set time, you can also ask Windows Task Scheduler, systemd, or cron to start the command-line runner. The command exits with code 0 when every step is OK and 1 when a step fails.
 
+To get an alert from a command-line run, add alert flags:
+
+- `--alert-webhook URL` with `--alert-format json` (default), `slack`, or `teams`.
+- `--alert-email ADDRESS` with `--alert-format email` (or without `--alert-format`).
+- `--alert-retries N` sets 0 to 5 extra tries (default 2).
+- `--alert-on-success` sends the alert for a good run too. Without it, alerts go only on failure.
+
+The alert body matches a schedule alert, with `"trigger": "cli"`. The CLI sends the alert after the run and its history entry. An alert error prints one line to stderr and does not change the exit code: 0 for a good run, 1 for a failed run, 2 for a bad project or option. Example:
+
+```bash
+pymorph run projects/sales.pymorph --alert-webhook https://example.test/hook --alert-format slack --alert-on-success
+```
+
 Windows Task Scheduler:
 
 1. Open **Task Scheduler** and click **Create Task**.
 2. On **Triggers**, add a trigger such as **Daily** at 07:00.
-3. On **Actions**, add **Start a program**. Program: `C:\path\to\pymorph-studio\.venv\Scripts\pymorph.exe` (after `pip install .`) or `python.exe`. Arguments: `run "C:\path\to\project\sales.pymorph"` (add `--param name=value` if needed). Start in: the project folder that contains the `.env` file.
+3. On **Actions**, add **Start a program**. Program: `C:\path\to\pymorph-studio\.venv\Scripts\pymorph.exe` (after `pip install .`) or `python.exe`. Arguments: `run "C:\path\to\project\sales.pymorph"` (add `--param name=value` if needed, and `--alert-webhook URL` or `--alert-email ADDRESS` for alerts). Start in: the project folder that contains the `.env` file.
 4. On **General**, select **Run whether user is logged on or not**. Set **Start in** to the project folder so relative paths and `.env` load correctly. Select **Run with highest privileges** only when the job needs access to a protected folder or service.
 5. Save the task. Right-click it and choose **Run** once to test. The full recipe is in [deploy/README.md](../deploy/README.md).
 
@@ -1137,6 +1150,7 @@ pymorph --version                   # prints PyMorph Studio 0.5.0
 pymorph                             # start the browser app on http://127.0.0.1:3000
 pymorph --port 3001 --no-browser    # another port, do not open a browser
 pymorph run projects/sales.pymorph --param region=West
+pymorph run projects/sales.pymorph --alert-webhook https://example.test/hook --alert-format slack --alert-retries 2
 pymorph test                        # syntax checks and regression tests
 ```
 
@@ -1384,6 +1398,7 @@ The **Connections** editor includes **MySQL** and **SQL Server** next to SQLite,
 - **Alert on success** is off by default. Turn it on to send `event: "run-succeeded"` alerts too.
 - **Retries:** each alert tries 0 to 5 extra times (default 2) on network errors, HTTP 429, and HTTP 5xx, with backoff. A numeric `Retry-After` header is honored up to 30 seconds. History stores the final alert result.
 - **Test the alert target:** click **Send test alert** in the schedule block before you rely on it. It uses the values in the form (saved or not), sends `event: "test"` with the header `X-PyMorph-Event: test`, honors **Retries**, and does not run the project, change History, or save the schedule.
+- **Command-line alerts:** `pymorph run` takes the same alert targets: `--alert-webhook URL`, `--alert-email ADDRESS`, `--alert-format json|slack|teams|email`, `--alert-retries N`, and `--alert-on-success`. Alerts go on failure by default. The alert is sent after the run and history entry with `"trigger": "cli"`. An alert error prints one line to stderr and does not change the exit code. The webhook URL, email address, and SMTP password are not printed or saved to history.
 - The webhook gets a POST with the `X-PyMorph-Event: run-failed` header for the default JSON format. Example body:
 
   ```json

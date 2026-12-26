@@ -8,5 +8,7 @@ Type=oneshot
 WorkingDirectory=/home/you/projects/sales
 # Use the full path to the pymorph command in your virtual environment.
 ExecStart=/opt/pymorph-studio/.venv/bin/pymorph run /home/you/projects/sales/sales.pymorph
+# Alert on failure: add --alert-webhook URL (with --alert-format json, slack, or teams)
+# or --alert-email ADDRESS (with --alert-format email). Add --alert-on-success to alert on good runs too.
 # Optional: load secrets for this project.
 # EnvironmentFile=-/home/you/projects/sales/.env

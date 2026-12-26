@@ -20,8 +20,11 @@ This file lists the next steps for PyMorph Studio. Do the steps in order. Each s
 
 ## Next steps after 0.5.0
 
-1. **Release check for 0.5.0.** Check the release, the three bundles, and the GHCR tags for tag `v0.5.0`.
-2. **Pick the next feature.** Choose one from the table below and start it.
+1. **Finish the 0.5.0 release check.** Start the Windows and macOS bundles on those systems. Build and start the Docker image on a computer with Docker, and run one project in the container. Optional: add the signing secrets.
+2. **Brainstorm features.** Done: see **Feature pick after 0.5.0** below. The pick is alert targets on command-line runs.
+3. **Brainstorm testing.** Done: see **Tests to add** below.
+4. **Write the test plan first.** Done: the test plan is below. Start the code next.
+5. **Build, document, and release.** In progress: alert targets on command-line runs are built in the working tree with tests and docs (see **Backlog**). Update this roadmap and the changelog. Bump the version and tag the release when CI is green and the manual checks pass.
 
 | Candidate | Value | Size |
 | --- | --- | --- |
@@ -29,6 +32,73 @@ This file lists the next steps for PyMorph Studio. Do the steps in order. Each s
 | Run dashboard across projects | One screen shows the last run, status, and next run for every saved project. | 2 to 4 days |
 | More connectors (for example Google Sheets or BigQuery) | Opens new data sources. Each connector needs tests and docs. | 4 to 7 days |
 | Signed release bundles | Remove the operating system warning for users who download the bundles. Needs signing certificates and repository secrets. | 1 day plus certificate setup |
+
+## Backlog (priority order)
+
+All open work lives here in priority order. Build and check each item in this order. Every item adds or extends its tests before it is done. Keep the full test suite green before each commit.
+
+| Priority | Item | Score | Size | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Alert targets on command-line runs (`pymorph run --alert-webhook`, `--alert-email`, `--alert-format`, `--alert-retries`, `--alert-on-success`) | 8.7 | 1 to 2 days | Done in the working tree with `tests/test_cli_alerts.py` and docs. Next: commit, release check, and release. |
+| 2 | Run dashboard across projects | 6.7 | 2 to 4 days | Ready to start after item 1. Needs a server endpoint, a screen, browser tests, and a decision on where the dashboard finds projects. |
+| 3 | Signed release bundles | 6.0 | 1 day plus certificate setup | Blocked: needs signing certificates and repository secrets (`packaging/README.md`). |
+| 4 | More connectors (for example Google Sheets or BigQuery) | 5.3 | 4 to 7 days | Ready after item 2. Needs new packages, credentials, mock servers, docs, and live tests. |
+| 5 | Manual 0.5.0 release checks: start the Windows and macOS bundles; build and start the Docker image locally and run one project | none | 0.5 day | Blocked on this computer: no Windows, macOS, or Docker. |
+| 6 | Live alert check: one real webhook or Slack alert and one real email from a Task Scheduler or systemd timer run | none | 0.5 day | Manual only; local tests use fake servers. Do this after item 1 ships. |
+
+## Feature pick after 0.5.0 (26 December 2026)
+
+Status: the pick is built in the working tree, with tests in `tests/test_cli_alerts.py` and docs in `README.md`, `deploy/README.md`, and the tutorial. It is item 1 of the **Backlog**.
+
+### Scores
+
+Each candidate gets 1 to 5 for **value**, **fit** (can we build, test, and finish it now?), and **safety** (5 is low risk of data loss, hard-to-undo changes, or security problems). The score is the average times 2, out of 10.
+
+| Candidate | Size | Value | Fit | Safety | Score |
+| --- | --- | --- | --- | --- | --- |
+| Alert targets on command-line runs | 1 to 2 days | 4 | 5 | 4 | 8.7 |
+| Run dashboard across projects | 2 to 4 days | 4 | 3 | 3 | 6.7 |
+| More connectors (Google Sheets or BigQuery) | 4 to 7 days | 4 | 2 | 2 | 5.3 |
+| Signed release bundles | 1 day plus certificate setup | 4 | 2 | 3 | 6.0 |
+
+Notes:
+
+- **Alert targets on command-line runs:** The alert code already exists (`pymorph/alerts.py` and the schedule alert code in `pymorph/scheduler.py`). The headless scheduler and the Task Scheduler and systemd timer docs help users run projects without the app, but those runs send no alert on failure. Small change, no new accounts or certificates.
+- **Run dashboard across projects:** Good value for users with many projects. It needs a new server endpoint, a new screen, and browser tests. Where the dashboard finds projects needs a design choice.
+- **More connectors:** High value but large. Needs new packages, credentials, mock servers, and docs. Live tests need real accounts.
+- **Signed release bundles:** Removes the warning on every bundle, but it waits for signing certificates and repository secrets. It cannot be tested on this computer. Do it when the certificates exist.
+
+### Pick: alert targets on command-line runs
+
+`pymorph run` will send the same alerts as a schedule when a run fails, and on success when asked. Users pass the target on the command line:
+
+- `--alert-webhook URL` with `--alert-format json|slack|teams` (default `json`).
+- `--alert-email ADDRESS` with `--alert-format email`. Uses the `PYMORPH_SMTP_*` settings in the environment.
+- `--alert-retries N` (0 to 5, default 2).
+- `--alert-on-success` sends an alert for a good run too. By default, alerts go only on failure.
+
+Reuse `send_alert`, `send_email_alert`, `alert_summary`, `validate_webhook_url`, and `validate_email`. Send the alert after the run and the history record. Do not change the exit code: 1 for a failed run, 0 for a good run, 2 for a bad project or option. If the alert fails, print one short line to stderr and keep the run result. Keep the webhook URL, email address, and SMTP password out of the output, the JSON result, and the history entry. Do not send an alert when the project file cannot be loaded, a parameter is not valid, or the run lock is busy.
+
+### Tests to add
+
+New test file `tests/test_cli_alerts.py` (reuse `WebhookServer` from `tests/test_alerts_ops.py` and `FakeSMTP` from `tests/test_schedule_recurrence.py`):
+
+1. **Success and failure:** a failed run with `--alert-webhook` sends one JSON alert with `event: run-failed`, project name, error text, and trigger `cli`, and exits 1. A good run sends no alert by default. With `--alert-on-success`, a good run sends `event: run-succeeded` and exits 0.
+2. **Formats:** `slack` and `teams` send the same summary text as schedule alerts. An unknown format exits 2 and runs nothing.
+3. **Option checks:** a bad webhook URL or bad email address exits 2 before the project runs. `--alert-retries` outside 0 to 5 exits 2 with a clear message.
+4. **Email:** `--alert-format email --alert-email ops@example.test` uses a patched SMTP client and the `PYMORPH_SMTP_*` environment. A missing `PYMORPH_SMTP_HOST` gives a clear alert error and does not change the run exit code.
+5. **Retries:** HTTP 500, HTTP 429, and network errors are retried with backoff; `--alert-retries 0` makes one attempt; HTTP 400 makes one attempt. (Retry loop tests exist for `send_alert`; these check the CLI pass-through.)
+6. **Delivery failure keeps the result:** when the webhook returns 500 on every try, a failed run still exits 1, a good run with `--alert-on-success` still exits 0, history records the run once, and stderr prints the alert error without the URL.
+7. **Secrets and JSON:** the `--json` output, the printed result, and the history entry contain no webhook URL, email address, or SMTP password.
+8. **No alert cases:** no alert without alert options; no alert when the project file is missing or invalid, a `--param` is not valid, or the project run lock is busy. `--no-history` still sends the alert when alert options are given.
+9. **History stays the same as today:** the history entry trigger remains `cli`, and adding alerts does not change its fields.
+
+Docs and doc tests:
+
+- Update `README.md`, `deploy/README.md` (Task Scheduler and systemd timer samples), and the tutorial with the new flags.
+- Add checks in `tests/test_cli_alerts.py` that the README, `deploy/README.md`, and `pymorph run --help` mention `--alert-webhook`, `--alert-email`, `--alert-format`, and `--alert-on-success`.
+
+Manual check before release: send one real webhook alert (for example to Slack) and one real email from a Task Scheduler or systemd timer run. The local tests do not cover real servers.
 
 ## Completed in 0.5.0
 

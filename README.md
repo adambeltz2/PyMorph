@@ -6,11 +6,25 @@ It works with CSV, TSV, text, JSON, XML, Excel, and Parquet files, SQLite, DuckD
 
 ## Requirements
 
-- Python 3.10 or newer.
+- Python 3.10 or newer for the source install. The prebuilt bundles include Python.
 - A modern web browser.
 - Internet access for the first install. It downloads four Python packages: `openpyxl`, `psycopg`, `pyarrow`, and `duckdb`.
 
 ## Install
+
+### Prebuilt bundle (no Python needed)
+
+Download the file for your system from the [latest release](https://github.com/adambeltz2/PyMorph/releases/latest):
+
+| System | File | Start |
+| --- | --- | --- |
+| Windows | `pymorph-studio-windows.zip` | Unzip the file, then double-click `pymorph-studio.exe` in the `pymorph-studio` folder. |
+| macOS | `pymorph-studio-macos.zip` | Unzip the file, then run `./pymorph-studio/pymorph-studio`. |
+| Linux | `pymorph-studio-linux.tar.gz` | Run `tar -xzf pymorph-studio-linux.tar.gz`, then run `./pymorph-studio/pymorph-studio`. |
+
+The bundles are not signed yet. Windows SmartScreen or macOS Gatekeeper can show a warning. Choose the option to open the app anyway.
+
+### From source
 
 Run these commands in the project folder (the folder with `app.py` and `pyproject.toml`):
 
@@ -22,11 +36,27 @@ python -m pip install .
 
 On Windows, use `py -m venv .venv` and activate with `.venv\Scripts\Activate.ps1` (PowerShell) or `.venv\Scripts\activate.bat` (Command Prompt). In the remaining commands, use `python` in place of `python3`.
 
+To start the app without installing the `pymorph` command, run `python app.py` in the source folder after the Python packages are installed. To install the Python packages only, run `python -m pip install -r requirements.txt`.
+
 Optional extras:
 
 - `python -m pip install ".[secrets]"` stores secret values in the OS key store.
 - `python -m pip install ".[cloud]"` adds S3 and SFTP support.
-- `python -m pip install ".[mysql]"` or `".[sqlserver]"` adds those database drivers.
+- `python -m pip install ".[mysql]"` or `".[sqlserver]"` adds those database drivers. SQL Server also needs the Microsoft ODBC Driver for SQL Server on the computer that runs the app.
+
+### Docker
+
+Pull and start the published image:
+
+```bash
+docker pull ghcr.io/adambeltz2/pymorph:0.5.0
+docker run -d --name pymorph-studio -p 3000:3000 \
+  -v "$PWD/projects:/app/projects" \
+  -v "$PWD/.pymorph_data:/app/.pymorph_data" \
+  ghcr.io/adambeltz2/pymorph:0.5.0
+```
+
+Open <http://127.0.0.1:3000>. See [deploy/README.md](deploy/README.md) for other image tags, optional packages, and container commands.
 
 ## Start
 
@@ -38,6 +68,7 @@ pymorph
 
 The app opens at <http://127.0.0.1:3000> and opens your default browser. Press Ctrl+C in the terminal to stop it.
 
+- `pymorph --version` prints the installed version.
 - `pymorph --no-browser` starts the app without opening a browser.
 - `pymorph --port 3001` uses another port.
 - `pymorph --check` checks Python, the required packages, write access, and the port.
@@ -52,7 +83,7 @@ The app opens at <http://127.0.0.1:3000> and opens your default browser. Press C
 
 ## More
 
-- `pymorph run PROJECT` runs a saved project from the command line. Use `pymorph run --help` for options.
+- `pymorph run PROJECT` runs a saved project from the command line. Use `pymorph run --help` for options. Add `--alert-webhook URL` or `--alert-email ADDRESS` to send an alert on failure: `--alert-format json|slack|teams|email` (default `json`), `--alert-retries N` (0 to 5, default 2), and `--alert-on-success` (also alert on a good run). Email uses the `PYMORPH_SMTP_*` settings. An alert error prints one line to stderr and does not change the run exit code.
 - `pymorph schedule run` runs saved schedules without the app. `pymorph schedule status` shows the scheduler state and next runs.
 - `pymorph test` runs the syntax checks and regression tests.
 - [CHANGELOG.md](CHANGELOG.md) lists the changes in each version.

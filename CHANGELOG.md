@@ -2,6 +2,12 @@
 
 All notable changes to PyMorph Studio. Versions follow the format `major.minor.patch`.
 
+## Unreleased
+
+### Added
+
+- **Alert targets on command-line runs.** `pymorph run` accepts `--alert-webhook URL`, `--alert-email ADDRESS`, `--alert-format json|slack|teams|email` (default `json`), `--alert-retries N` (0 to 5, default 2), and `--alert-on-success`. Alerts go on failure by default, use the same delivery code as schedule alerts, and are sent after the run and its history entry with `"trigger": "cli"`. An alert error prints one short line to stderr and does not change the run exit code. The webhook URL, email address, and SMTP password are not printed or saved to history. `README.md`, `deploy/README.md`, and the tutorial document the flags. New tests are in `tests/test_cli_alerts.py`.
+
 ## 0.5.0
 
 ### Added

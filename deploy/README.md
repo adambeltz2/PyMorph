@@ -12,7 +12,7 @@ Use Task Scheduler to run a saved project when the app is closed.
 4. On **Triggers**, click **New**. Choose **Daily** (or another schedule) and set the start time. Click **OK**.
 5. On **Actions**, click **New**, choose **Start a program**, and enter:
    - **Program/script:** `C:\path\to\pymorph-studio\.venv\Scripts\pymorph.exe` (or `python.exe` after you activate the virtual environment in a wrapper script).
-   - **Add arguments:** `run "C:\path\to\project\sales.pymorph"` (add `--param name=value` for parameters and `--progress` for a log).
+   - **Add arguments:** `run "C:\path\to\project\sales.pymorph"` (add `--param name=value` for parameters, `--progress` for a log, and `--alert-webhook URL` or `--alert-email ADDRESS` to get an alert on failure).
    - **Start in:** `C:\path\to\project` (the folder with `.env`, data files, and exports).
 6. On **Settings**, select **Do not start a new instance** so two runs do not overlap. Keep **If the task fails, restart every** turned off unless you want retries.
 7. Click **OK**, enter your Windows password if asked, then right-click the task and choose **Run** to test it. The run appears in **History** in the app when the project file is saved in the same place.
@@ -22,6 +22,7 @@ Notes:
 - Use the full path to the project file. The **Start in** folder is the base folder for relative data and export paths and for `.env`.
 - The task runs as the user you select. That user must have read access to the data files and write access to the export folder and `.pymorph_data`.
 - Check the result in the task's **Last Run Result** column or in the project **History** inside the app.
+- To send an alert when the task fails, add `--alert-webhook URL` with `--alert-format json` (default), `slack`, or `teams`, or add `--alert-email ADDRESS` with `--alert-format email`. Add `--alert-on-success` to also alert on good runs. `--alert-retries N` sets 0 to 5 extra tries (default 2). Email uses the `PYMORPH_SMTP_*` variables in the task's user environment.
 
 ## systemd service for the web app (Linux)
 
@@ -53,7 +54,7 @@ systemctl --user start pymorph-run.service   # test one run now
 journalctl --user -u pymorph-run.service -n 50
 ```
 
-Change `OnCalendar` in the timer to change the schedule. For example, `OnCalendar=*-*-* 07:30:00` runs at 07:30, and `OnCalendar=hourly` runs every hour on the hour. Add `--param name=value` to `ExecStart` for project parameters. Keep one scheduler per project: use the headless scheduler, this timer, or the in-app schedule, not more than one for the same project.
+Change `OnCalendar` in the timer to change the schedule. For example, `OnCalendar=*-*-* 07:30:00` runs at 07:30, and `OnCalendar=hourly` runs every hour on the hour. Add `--param name=value` to `ExecStart` for project parameters. For a failed-run alert, add `--alert-webhook URL` (with `--alert-format json`, `slack`, or `teams`) or `--alert-email ADDRESS` (with `--alert-format email`) to `ExecStart`; add `--alert-on-success` to alert on good runs too, and `--alert-retries N` for 0 to 5 extra tries (default 2). For email, add `EnvironmentFile=` with the `PYMORPH_SMTP_*` values to the service. Keep one scheduler per project: use the headless scheduler, this timer, or the in-app schedule, not more than one for the same project.
 
 ## Headless scheduler (schedules without the app)
 
@@ -117,6 +118,23 @@ Email alerts use these environment variables where PyMorph Studio starts:
 | `PYMORPH_SMTP_TLS` | `starttls` (default), `ssl`, or `none` |
 
 Keep these values in the service environment file or the scheduler environment, not in the project file.
+
+### Alerts for command-line runs
+
+`pymorph run` sends the same alerts as a schedule when a run fails, and on success when asked:
+
+- `--alert-webhook URL` with `--alert-format json` (default), `slack`, or `teams`.
+- `--alert-email ADDRESS` with `--alert-format email` (or without `--alert-format`).
+- `--alert-retries N` sets 0 to 5 extra tries (default 2).
+- `--alert-on-success` sends the alert for a good run too. Without it, alerts go only on failure.
+
+Example:
+
+```bash
+pymorph run /path/to/project/sales.pymorph --alert-webhook https://example.test/hook --alert-format slack --alert-retries 2 --alert-on-success
+```
+
+The alert is sent after the run and its history entry, with `"trigger": "cli"`. An alert error prints one short line to stderr and does not change the exit code: 0 for a good run, 1 for a failed run, 2 for a bad project or option. The webhook URL, email address, and SMTP password do not appear in the output, the JSON result, or the history.
 
 For secrets used by connections and API steps, use the **Secrets** screen in the app. Values go to the OS key store when `keyring` is installed (`python -m pip install ".[secrets]"`) or to an owner-only local file in the data folder. Reference them as `${secret:NAME}` in connection passwords, API tokens, headers, query values, or bodies.
 

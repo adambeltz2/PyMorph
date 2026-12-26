@@ -10,23 +10,43 @@ The run writes export files, database tables, and API requests, just like the
 Run button. Each run is also added to the project's run history unless
 --no-history is given. The exit code is 0 when every step is OK, 1 when a step
 fails, and 2 when the project cannot be loaded or a parameter is not valid.
+
+Add --alert-webhook URL or --alert-email ADDRESS (with --alert-format json,
+slack, teams, or email) to send an alert after the run. Alerts go on failure by
+default; --alert-on-success sends them for good runs too. An alert error never
+changes the run result or the exit code.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TextIO
 
-from .history import record_run
+from .alerts import (
+    alert_summary,
+    send_alert,
+    send_email_alert,
+    validate_email,
+    validate_webhook_url,
+)
+from .history import make_entry, record_run
 from .locks import LockBusy, acquire_project_lock
 from .params import parse_param_overrides
 from .projects import load_project_file
 from .runner import run_project
-from .table import MorphError
+from .scheduler import (
+    DEFAULT_ALERT_RETRIES,
+    MAX_ALERT_RETRIES,
+    _clean_alert_format,
+    _clean_alert_retries,
+)
+from .table import MorphError, ProjectError
 
 
 def _print_run(result: dict[str, Any], project_label: str, out: TextIO) -> None:
@@ -73,6 +93,110 @@ def _print_run(result: dict[str, Any], project_label: str, out: TextIO) -> None:
     print("\n".join(lines), file=out)
 
 
+def _iso_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _clean_alert_options(args: argparse.Namespace) -> dict[str, Any] | None:
+    """Check the alert options. Return None when no alert target is asked for."""
+    retries = _clean_alert_retries(args.alert_retries)
+    webhook = validate_webhook_url(args.alert_webhook)
+    email = validate_email(args.alert_email)
+    raw_format = args.alert_format
+    wanted = bool(
+        webhook
+        or email
+        or raw_format is not None
+        or args.alert_on_success
+        or retries != DEFAULT_ALERT_RETRIES
+    )
+    if not wanted:
+        return None
+    if raw_format is None:
+        fmt = "email" if (email and not webhook) else "json"
+    else:
+        fmt = _clean_alert_format(raw_format)
+    if fmt == "email":
+        if not email:
+            raise ProjectError("Email alerts need --alert-email.")
+        return {
+            "format": "email",
+            "email": email,
+            "webhook": "",
+            "retries": retries,
+            "on_success": bool(args.alert_on_success),
+        }
+    if not webhook:
+        if email:
+            raise ProjectError("Email alerts need --alert-format email.")
+        raise ProjectError("Webhook alerts need --alert-webhook.")
+    return {
+        "format": fmt,
+        "email": "",
+        "webhook": webhook,
+        "retries": retries,
+        "on_success": bool(args.alert_on_success),
+    }
+
+
+def _alert_payload(
+    result: dict[str, Any],
+    project: dict[str, Any],
+    project_key: str,
+    override_values: dict[str, str],
+) -> dict[str, Any]:
+    """Build the alert body for a finished run, in the same shape as schedule alerts."""
+    ok = bool(result.get("ok"))
+    project_name = str(project.get("name") or "").strip() or Path(project_key).stem
+    payload: dict[str, Any] = {
+        "event": "run-succeeded" if ok else "run-failed",
+        "project": project_key,
+        "project_name": project_name,
+        "trigger": "cli",
+    }
+    if not ok:
+        entry = make_entry(result, trigger="cli", params=override_values)
+        errors = entry.get("errors") or []
+        top_error = (errors[0].get("error") if errors else None) or "One or more steps failed."
+        payload["error"] = top_error
+        payload["errors"] = errors
+    payload["params"] = dict(override_values)
+    payload["finished_at"] = _iso_now()
+    return payload
+
+
+def _send_cli_alert(options: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    if options["format"] == "email":
+        project_name = str(payload.get("project_name") or "project")
+        subject = f"PyMorph Studio alert: {payload.get('event') or 'run-failed'} - {project_name}"
+        return send_email_alert(
+            options["email"],
+            subject,
+            alert_summary(payload),
+            timeout=8.0,
+        )
+    return send_alert(
+        options["webhook"],
+        payload,
+        format=options["format"],
+        retries=options["retries"],
+        timeout=8.0,
+    )
+
+
+def _scrub_alert_error(error: Any, options: dict[str, Any]) -> str:
+    """Keep targets and SMTP passwords out of the stderr alert line."""
+    text = str(error or "Alert could not be sent.").strip() or "Alert could not be sent."
+    secrets = [
+        options.get("webhook"),
+        options.get("email"),
+        os.environ.get("PYMORPH_SMTP_PASSWORD"),
+    ]
+    for secret in sorted({str(item) for item in secrets if item}, key=len, reverse=True):
+        text = text.replace(secret, "[hidden]")
+    return text.splitlines()[0][:300]
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pymorph run",
@@ -102,6 +226,36 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print step progress while the run is working",
     )
+    alerts = parser.add_argument_group("alerts")
+    alerts.add_argument(
+        "--alert-webhook",
+        default="",
+        metavar="URL",
+        help="Send a run alert to this http:// or https:// webhook URL",
+    )
+    alerts.add_argument(
+        "--alert-email",
+        default="",
+        metavar="ADDRESS",
+        help="Send a run alert to this email address (needs the PYMORPH_SMTP_* settings)",
+    )
+    alerts.add_argument(
+        "--alert-format",
+        default=None,
+        metavar="FORMAT",
+        help="Alert delivery format: json (default), slack, teams, or email",
+    )
+    alerts.add_argument(
+        "--alert-retries",
+        default=str(DEFAULT_ALERT_RETRIES),
+        metavar="N",
+        help=f"Extra alert tries after a failed send, 0 to {MAX_ALERT_RETRIES} (default {DEFAULT_ALERT_RETRIES})",
+    )
+    alerts.add_argument(
+        "--alert-on-success",
+        action="store_true",
+        help="Also send an alert when the run succeeds (default: failure only)",
+    )
     return parser
 
 
@@ -114,6 +268,12 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(raw_args)
     except SystemExit as exc:
         return int(exc.code or 0)
+
+    try:
+        alert_options = _clean_alert_options(args)
+    except MorphError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
 
     project_path = Path(args.project).expanduser()
     if not project_path.exists():
@@ -187,6 +347,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, ensure_ascii=False, default=str))
     else:
         _print_run(result, str(project_path), sys.stdout)
+    if alert_options is not None and (not result.get("ok") or alert_options["on_success"]):
+        payload = _alert_payload(result, project, project_key, override_values)
+        sent = _send_cli_alert(alert_options, payload)
+        if not sent.get("ok"):
+            print(f"Alert failed: {_scrub_alert_error(sent.get('error'), alert_options)}", file=sys.stderr)
     if not result.get("ok"):
         count = int(result.get("error_count", 0))
         print(
