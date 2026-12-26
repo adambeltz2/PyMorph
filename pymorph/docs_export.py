@@ -135,12 +135,17 @@ def workflow_markdown(project, base_dir=None) -> str:
     lines.extend(["## API connections", ""])
     api_connections = [item for item in (project.get("api_connections") or []) if isinstance(item, dict)]
     if api_connections:
-        lines.append("| Name | Base URL | Auth |")
-        lines.append("| --- | --- | --- |")
+        show_provider = any(str(item.get("provider") or "rest") != "rest" for item in api_connections)
+        lines.append("| Name | Base URL | Auth |" + (" Provider |" if show_provider else ""))
+        lines.append("| --- | --- | --- |" + (" --- |" if show_provider else ""))
         for item in api_connections:
-            lines.append(
-                f"| {_cell(item.get('name') or item.get('id'))} | {_cell(item.get('base_url'))} | {_cell(item.get('auth_type') or 'none')} |"
+            row = (
+                f"| {_cell(item.get('name') or item.get('id'))} | {_cell(item.get('base_url'))} "
+                f"| {_cell(item.get('auth_type') or 'none')} |"
             )
+            if show_provider:
+                row += f" {_cell(item.get('provider') or 'rest')} |"
+            lines.append(row)
     else:
         lines.append("No API connections.")
     lines.append("")

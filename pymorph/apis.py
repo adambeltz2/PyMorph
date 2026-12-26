@@ -19,14 +19,28 @@ import ssl
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from typing import Any
 
 from .env_refs import resolve_env_refs
+from .google import (
+    GOOGLE_LABELS,
+    GOOGLE_PROVIDERS,
+    bigquery_error_message,
+    bigquery_to_table,
+    google_access_token,
+    google_base_url,
+    load_service_account,
+    sheet_range,
+    sheet_value_render,
+    sheets_to_table,
+    spreadsheet_id,
+)
 from .sources import infer_scalar
 from .structured import json_to_table, unique_headers, xml_to_table
 from .table import ProjectError, StepError, Table, json_safe
 
+API_PROVIDERS = ("rest", "google_sheets", "bigquery")
 API_AUTH_TYPES = ("none", "bearer", "basic", "header")
 API_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 API_EXPORT_METHODS = ("POST", "PUT", "PATCH")
@@ -50,10 +64,24 @@ DEFAULT_RETRY_BACKOFF = 0.5
 MAX_RETRY_DELAY = 10.0
 MAX_RETRY_AFTER = 30.0
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+BIGQUERY_DEFAULT_MAX_ROWS = 10_000
+BIGQUERY_MAX_PAGE_SIZE = 10_000
+BIGQUERY_POLL_LIMIT = 10
 _HEADER_NAME_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
 
 
+def api_provider(connection: Any) -> str:
+    """Return the connection provider. Old REST connections have no provider field."""
+    if not isinstance(connection, dict):
+        return "rest"
+    provider = str(connection.get("provider") or "rest").strip().lower()
+    return provider if provider in API_PROVIDERS else "rest"
+
+
 def clean_api_connection(raw: dict[str, Any]) -> dict[str, Any]:
+    provider = str(raw.get("provider") or "rest").strip().lower()
+    if provider not in API_PROVIDERS:
+        provider = "rest"
     auth_type = str(raw.get("auth_type") or "none").strip().lower()
     if auth_type not in API_AUTH_TYPES:
         auth_type = "none"
@@ -87,16 +115,34 @@ def clean_api_connection(raw: dict[str, Any]) -> dict[str, Any]:
             raise ProjectError(
                 "Remove the user name and password from the API base URL. Use the sign-in settings instead."
             )
+    credentials = str(raw.get("credentials") or "")
+    if provider != "rest":
+        auth_type = "service_account"
+        token = ""
+        username = ""
+        password = ""
+        header_name = ""
+        header_value = ""
+        headers = []
+    else:
+        credentials = ""
+        token = str(raw.get("token") or "")
+        username = str(raw.get("username") or "").strip()
+        password = str(raw.get("password") or "")
+        header_name = str(raw.get("header_name") or "").strip()
+        header_value = str(raw.get("header_value") or "")
     return {
         "id": str(raw.get("id") or "").strip(),
         "name": str(raw.get("name") or "").strip() or "API connection",
+        "provider": provider,
         "base_url": base_url,
         "auth_type": auth_type,
-        "token": str(raw.get("token") or ""),
-        "username": str(raw.get("username") or "").strip(),
-        "password": str(raw.get("password") or ""),
-        "header_name": str(raw.get("header_name") or "").strip(),
-        "header_value": str(raw.get("header_value") or ""),
+        "token": token,
+        "username": username,
+        "password": password,
+        "header_name": header_name,
+        "header_value": header_value,
+        "credentials": credentials,
         "headers": headers,
         "verify_tls": bool(verify),
         "timeout_seconds": timeout,
@@ -486,10 +532,61 @@ def _resume_start(resume_state: Any, signature: str, paging: dict[str, Any]) -> 
     return value
 
 
+def _bigquery_settings(config: dict[str, Any], account: dict[str, Any]) -> dict[str, Any]:
+    sql = str(config.get("sql") or "").strip()
+    if not sql:
+        raise StepError("Enter a SQL query in the step settings.")
+    project = str(config.get("project") or "").strip() or str(account.get("project_id") or "").strip()
+    if not project:
+        raise StepError(
+            "Enter a BigQuery project ID in the step settings. The service account key has no project_id."
+        )
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,200}", project):
+        raise StepError("The BigQuery project ID has characters that are not allowed.")
+    location = str(config.get("location") or "").strip()
+    if location and not re.fullmatch(r"[A-Za-z0-9-]{1,64}", location):
+        raise StepError("The BigQuery location has characters that are not allowed.")
+    max_rows = _whole_setting(
+        config, "max_rows", BIGQUERY_DEFAULT_MAX_ROWS, 1, 1_000_000, "BigQuery max rows"
+    )
+    return {
+        "sql": sql,
+        "project": project,
+        "location": location,
+        "max_rows": int(max_rows),
+        "page_size": min(BIGQUERY_MAX_PAGE_SIZE, int(max_rows)),
+    }
+
+
+def _plan_google_sheets(connection: dict[str, Any], config: dict[str, Any], base_dir: str | None) -> tuple[str, str]:
+    request_settings(connection, config)
+    load_service_account(connection, base_dir)
+    sheet = spreadsheet_id(config.get("spreadsheet_id"))
+    value_range = sheet_range(config.get("range"))
+    sheet_value_render(config.get("value_render"))
+    base = google_base_url(connection, "google_sheets")
+    safe_url = f"{base}/v4/spreadsheets/{quote(sheet, safe='')}/values/{quote(value_range, safe='')}"
+    return "GET", safe_url
+
+
+def _plan_bigquery(connection: dict[str, Any], config: dict[str, Any], base_dir: str | None) -> tuple[str, str]:
+    request_settings(connection, config)
+    account = load_service_account(connection, base_dir)
+    settings = _bigquery_settings(config, account)
+    base = google_base_url(connection, "bigquery")
+    safe_url = f"{base}/bigquery/v2/projects/{quote(settings['project'], safe='')}/queries"
+    return "POST", safe_url
+
+
 def plan_api_request(connection: Any, config: dict[str, Any], base_dir: str | None = None) -> tuple[str, str]:
     """Validate an API step without network access. Returns (method, safe URL)."""
     if not isinstance(connection, dict):
         raise StepError("The saved API connection was not found. Choose a connection in the step settings.")
+    provider = api_provider(connection)
+    if provider == "google_sheets":
+        return _plan_google_sheets(connection, config, base_dir)
+    if provider == "bigquery":
+        return _plan_bigquery(connection, config, base_dir)
     method = str(config.get("method") or "GET").strip().upper()
     if method not in API_METHODS:
         raise StepError("Choose an API method: GET, POST, PUT, PATCH, or DELETE.")
@@ -509,9 +606,25 @@ def plan_api_request(connection: Any, config: dict[str, Any], base_dir: str | No
 
 
 def test_api_connection(connection: Any, base_dir: str | None = None) -> dict[str, Any]:
-    """Send a GET request to the base URL to check the address, TLS, and sign-in settings."""
+    """Check the connection. REST sends a GET request; Google connectors fetch a token."""
     if not isinstance(connection, dict):
         raise StepError("The API connection is not valid.")
+    provider = api_provider(connection)
+    if provider in GOOGLE_PROVIDERS:
+        google_base_url(connection, provider)
+        account = load_service_account(connection, base_dir)
+        google_access_token(
+            account,
+            provider,
+            timeout=_timeout_seconds(connection),
+            verify_tls=_verify_tls(connection),
+        )
+        return {
+            "ok": True,
+            "status": 200,
+            "content_type": "application/json",
+            "message": f"Signed in to {GOOGLE_LABELS[provider]} with a service account and the read-only scope.",
+        }
     base = _validate_base_url(connection)
     _auth_settings(connection)
     headers = _build_headers(connection, {}, body_type="json", has_body=False, base_dir=base_dir)
@@ -822,6 +935,209 @@ def _paged_config(config: dict[str, Any], extra: list[tuple[str, str]]) -> dict[
     return page_config
 
 
+def _google_json(raw: bytes, label: str) -> Any:
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise StepError(f"The {label} response is not valid JSON.") from None
+
+
+def _raise_google_error(payload: Any, label: str) -> None:
+    message = bigquery_error_message(payload)
+    if message:
+        raise StepError(f"{label} request failed: {message}")
+
+
+def _google_step_error(exc: StepError, label: str) -> StepError | None:
+    """Turn an HTTP error excerpt from a Google API into a short readable error."""
+    text = str(exc)
+    marker = " Details: "
+    if "API request failed: HTTP " not in text or marker not in text:
+        return None
+    head, _sep, tail = text.partition(marker)
+    status_match = re.search(r"HTTP (\d{3})", head)
+    status = status_match.group(1) if status_match else ""
+    detail = ""
+    try:
+        detail = bigquery_error_message(json.loads(tail))
+    except ValueError:
+        quoted = re.search(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)"', tail)
+        if quoted:
+            detail = quoted.group(1).replace('\\"', '"').replace("\\\\", "\\")
+    if not detail:
+        return None
+    where = f" (HTTP {status})" if status else ""
+    return StepError(f"{label} request failed{where}: {detail[:300]}")
+
+
+def _google_fetch(url: str, headers: dict[str, str], method: str, body: bytes | None, timeout: int, context: Any, safe_url: str, controls: dict[str, Any], label: str, sleep: Any) -> tuple[bytes, str]:
+    try:
+        return _fetch_bytes(
+            url,
+            headers,
+            method,
+            body,
+            timeout,
+            context,
+            safe_url,
+            retries=controls["retries"],
+            retry_backoff=controls["retry_backoff"],
+            sleep=sleep,
+        )
+    except StepError as exc:
+        raise _google_step_error(exc, label) or exc from None
+
+
+def _fetch_google_sheets(
+    connection: dict[str, Any],
+    config: dict[str, Any],
+    base_dir: str | None,
+    *,
+    sleep: Any = time.sleep,
+) -> Table:
+    _method, safe_url = _plan_google_sheets(connection, config, base_dir)
+    controls = request_settings(connection, config)
+    account = load_service_account(connection, base_dir)
+    sheet = spreadsheet_id(config.get("spreadsheet_id"))
+    value_range = sheet_range(config.get("range"))
+    render = sheet_value_render(config.get("value_render"))
+    base = google_base_url(connection, "google_sheets")
+    token = google_access_token(
+        account,
+        "google_sheets",
+        timeout=controls["timeout"],
+        verify_tls=_verify_tls(connection),
+    )
+    query = urlencode({"majorDimension": "ROWS", "valueRenderOption": render})
+    url = f"{base}/v4/spreadsheets/{quote(sheet, safe='')}/values/{quote(value_range, safe='')}?{query}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "User-Agent": "PyMorph Studio/1.0",
+    }
+    context = ssl.create_default_context() if _verify_tls(connection) else ssl._create_unverified_context()
+    raw, _content_type = _google_fetch(
+        url, headers, "GET", None, controls["timeout"], context, safe_url, controls, "Google Sheets", sleep
+    )
+    payload = _google_json(raw, "Google Sheets")
+    _raise_google_error(payload, "Google Sheets")
+    return sheets_to_table(payload, formatted=render == "FORMATTED_VALUE")
+
+
+def _bigquery_results_url(
+    base: str, project: str, job_id: str, *, page_token: str, page_size: int, location: str
+) -> str:
+    params: dict[str, str] = {"maxResults": str(page_size)}
+    if page_token:
+        params["pageToken"] = page_token
+    if location:
+        params["location"] = location
+    return f"{base}/bigquery/v2/projects/{project}/queries/{quote(job_id, safe='')}?{urlencode(params)}"
+
+
+def _fetch_bigquery(
+    connection: dict[str, Any],
+    config: dict[str, Any],
+    base_dir: str | None,
+    warnings: list[str] | None,
+    *,
+    sleep: Any = time.sleep,
+) -> Table:
+    _method, safe_url = _plan_bigquery(connection, config, base_dir)
+    controls = request_settings(connection, config)
+    account = load_service_account(connection, base_dir)
+    settings = _bigquery_settings(config, account)
+    base = google_base_url(connection, "bigquery")
+    token = google_access_token(
+        account,
+        "bigquery",
+        timeout=controls["timeout"],
+        verify_tls=_verify_tls(connection),
+    )
+    project = quote(settings["project"], safe="")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "PyMorph Studio/1.0",
+    }
+    context = ssl.create_default_context() if _verify_tls(connection) else ssl._create_unverified_context()
+    body: dict[str, Any] = {
+        "query": settings["sql"],
+        "useLegacySql": False,
+        "maxResults": settings["page_size"],
+        "timeoutMs": 30000,
+    }
+    if settings["location"]:
+        body["location"] = settings["location"]
+    query_url = f"{base}/bigquery/v2/projects/{project}/queries"
+
+    def fetch(url: str, method: str, payload: bytes | None) -> Any:
+        raw, _content_type = _google_fetch(
+            url, headers, method, payload, controls["timeout"], context, safe_url, controls, "BigQuery", sleep
+        )
+        data = _google_json(raw, "BigQuery")
+        _raise_google_error(data, "BigQuery")
+        return data
+
+    payload = fetch(query_url, "POST", json.dumps(body, separators=(",", ":")).encode("utf-8"))
+    if not isinstance(payload, dict):
+        raise StepError("The BigQuery response is not a JSON object.")
+    job = payload.get("jobReference") if isinstance(payload.get("jobReference"), dict) else {}
+    job_id = str(job.get("jobId") or "")
+    rows: list[Any] = []
+    schema = payload.get("schema")
+    page_token = str(payload.get("pageToken") or "")
+    complete = payload.get("jobComplete", True) is not False
+    polls = 0
+    while not complete:
+        if not job_id:
+            raise StepError("BigQuery did not finish the query and returned no job ID.")
+        if polls >= BIGQUERY_POLL_LIMIT:
+            raise StepError(
+                f"BigQuery did not finish the query after {BIGQUERY_POLL_LIMIT} checks. "
+                "Try again, or make the query smaller."
+            )
+        polls += 1
+        sleep(1.0)
+        result_url = _bigquery_results_url(
+            base, project, job_id, page_token="", page_size=settings["page_size"], location=settings["location"]
+        )
+        payload = fetch(result_url, "GET", None)
+        if not isinstance(payload, dict):
+            raise StepError("The BigQuery response is not a JSON object.")
+        complete = payload.get("jobComplete", True) is not False
+        if complete:
+            schema = payload.get("schema") or schema
+            rows = list(payload.get("rows") or []) if isinstance(payload.get("rows"), list) else []
+            page_token = str(payload.get("pageToken") or "")
+    if complete and polls == 0:
+        rows = list(payload.get("rows") or []) if isinstance(payload.get("rows"), list) else []
+    while page_token and len(rows) < settings["max_rows"]:
+        remaining = settings["max_rows"] - len(rows)
+        batch = min(settings["page_size"], remaining)
+        result_url = _bigquery_results_url(
+            base, project, job_id, page_token=page_token, page_size=batch, location=settings["location"]
+        )
+        payload = fetch(result_url, "GET", None)
+        if not isinstance(payload, dict):
+            raise StepError("The BigQuery response is not a JSON object.")
+        extra = payload.get("rows") if isinstance(payload.get("rows"), list) else []
+        if not extra:
+            page_token = ""
+            break
+        rows.extend(extra)
+        page_token = str(payload.get("pageToken") or "")
+    if len(rows) > settings["max_rows"]:
+        rows = rows[: settings["max_rows"]]
+    if page_token and len(rows) >= settings["max_rows"] and warnings is not None:
+        warnings.append(
+            f"BigQuery returned more than {settings['max_rows']:,} rows. "
+            f"Read the first {settings['max_rows']:,} rows; increase Max rows to read more."
+        )
+    return bigquery_to_table(schema, rows)
+
+
 def fetch_api_table(
     connection: Any,
     config: dict[str, Any],
@@ -850,6 +1166,11 @@ def fetch_api_table(
     """
     if not isinstance(connection, dict):
         raise StepError("The saved API connection was not found. Choose a connection in the step settings.")
+    provider = api_provider(connection)
+    if provider == "google_sheets":
+        return _fetch_google_sheets(connection, config, base_dir, sleep=sleep)
+    if provider == "bigquery":
+        return _fetch_bigquery(connection, config, base_dir, warnings, sleep=sleep)
     method, safe_url = plan_api_request(connection, config, base_dir)
     paging = pagination_settings(config)
     controls = request_settings(connection, config)
@@ -940,6 +1261,8 @@ def plan_api_export(connection: Any, config: dict[str, Any], base_dir: str | Non
     """Validate an API export step without network access. Returns (method, safe URL)."""
     if not isinstance(connection, dict):
         raise StepError("The saved API connection was not found. Choose a connection in the step settings.")
+    if api_provider(connection) != "rest":
+        raise StepError("Send to API needs a REST API connection. Choose a REST API connection in the step settings.")
     method = str(config.get("method") or "POST").strip().upper()
     if method not in API_EXPORT_METHODS:
         raise StepError("Choose an API method: POST, PUT, or PATCH.")

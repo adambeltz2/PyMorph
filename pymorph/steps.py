@@ -15,7 +15,7 @@ from difflib import SequenceMatcher
 from functools import cmp_to_key
 from typing import Any
 
-from .apis import fetch_api_table, pagination_settings, plan_api_export, plan_api_request, send_api_table
+from .apis import api_provider, fetch_api_table, pagination_settings, plan_api_export, plan_api_request, send_api_table
 from .databases import append_skip_settings, load_database_info, plan_database_export, upsert_settings, write_database_table
 from .expressions import ExpressionError, compile_expression
 from .plugins import run_plugin
@@ -243,7 +243,7 @@ def _exec_api(step: dict[str, Any], prev: Table | None, outputs: dict[str, Table
     cfg = _cfg(step)
     connection = _need_api_connection(cfg, ctx)
     method, safe_url = plan_api_request(connection, cfg, ctx.base_dir)
-    if method != "GET" and not ctx.run_mode:
+    if method != "GET" and not ctx.run_mode and api_provider(connection) != "bigquery":
         warning = f"Preview does not send {method} API requests. Press Run to send this request to {safe_url}."
         return StepOutcome(Table([], []), warnings=[warning])
     warnings: list[str] = []
