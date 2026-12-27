@@ -18,13 +18,47 @@ This file lists the next steps for PyMorph Studio. Do the steps in order. Each s
   - Open the app in a browser on a Windows or macOS computer to check the page by eye. `pymorph verify` tests the server routes, demo preview, and a CSV workflow, but it does not click through the screen.
   - Optional: add the signing secrets from `packaging/README.md` so the bundles open without an operating system warning.
 
+## Your list (manual work for later)
+
+These tasks need your computer, accounts, or certificates. The agent cannot finish them in this workspace. Tick each one when you have checked it.
+
+| # | Task | What to do | What you need |
+| --- | --- | --- | --- |
+| 3 | Signed release bundles | Add the signing secrets from `packaging/README.md`, then run the Release workflow on a `v*` tag and check that the bundles are signed. | Windows and macOS signing certificates, notary values, and repository secrets. |
+| 4 | Google connectors live check | Follow `tutorial/Manual-Check-Google-Connectors.md` and fill in the results box. | A Google Cloud project, a service account key, a Google Sheet, and a BigQuery table. |
+| 6 | Live email and scheduler alert check | Follow `tutorial/Manual-Check-Live-Alerts.md`. The webhook check already passed on 27 December 2026. | SMTP settings, an email address, a webhook URL, and a computer with Task Scheduler or systemd. |
+| 5 (optional) | Browser look on Windows or macOS | Open the bundle and check the page by eye. `pymorph verify` does not click through the screen. | A Windows or macOS computer. |
+
+## Next steps (agent plan, 27 December 2026)
+
+These are the next tasks the agent can do without your accounts, in order. The agent starts with the first item unless you choose another. Update this section when an item starts or ends.
+
+| Order | Item | Size | Why it is next |
+| --- | --- | --- | --- |
+| 1 | Google write support in Send to API | 2 to 3 days | The Google read connectors are built, but Send to API stays REST only. Writing rows to Sheets and BigQuery closes that gap. |
+| 2 | Connection test with sample read and a sheet or table picker | 2 to 4 days | Test connection only checks Google sign-in. A sample read and a picker for sheet and table names cut setup errors and help the live check. |
+| 3 | Reusable API connections across projects | 2 to 4 days | API connections are saved in one project file. A shared list in the data folder lets users reuse them with secrets still by reference. |
+| 4 | Check API connections from the command line | 1 to 2 days | Test connection exists only in the app. A small CLI command lets Task Scheduler and systemd users check a connection before a run. |
+| 5 | More connectors (for example Airtable or Notion) | 4 to 7 days | Each new provider needs sign-in, mock tests, docs, and a live check on your list. Do this after the Google work is complete. |
+| 6 | 0.6.0 packaging and release prep | 1 to 2 days | Bump the version, refresh the tutorial screenshots and clips, and update the changelog after the next feature ships. |
+
+### Pick: Google write support in Send to API
+
+Send to API will send table rows to saved Google connections as well as REST connections:
+
+- **Google Sheets:** choose append rows or update a range. Enter the spreadsheet ID or URL, the range, and whether values are raw or user-entered. Use the `https://www.googleapis.com/auth/spreadsheets` scope.
+- **BigQuery:** choose a dataset and table and insert rows with the insertAll method. Use the `https://www.googleapis.com/auth/bigquery.insertdata` scope.
+- **Writes are opt-in:** add an **Allow writes** setting to Google connections, off by default. A connection with this setting off keeps its read-only scope. Preview stays read-only: Send to API runs only on Run, after a Check data step if the project has one.
+- **Same request controls:** reuse the Send to API timeout, retries, retry backoff, and the run-only rule. Keep the service account key and access token out of errors, workflow docs, history, and project bundles.
+- **Tests and docs:** add mock-server tests in `tests/test_google_connectors.py` for appends, range updates, BigQuery inserts, an off-by-default write setting, retries, and key masking. Update `README.md`, the tutorial, and `tutorial/Tutorial-Projects.md`. Add a live Google write check to **Your list** after the build.
+
 ## Next steps after 0.5.0
 
 1. **Finish the 0.5.0 release check.** Done for the bundles and Docker: `pymorph verify` passed on the Linux, Windows, and macOS bundles and on the Docker image in release run 6 (27 December 2026). Docker also started the container and passed the `/api/health` check. Optional and still open: a browser look on Windows or macOS, and the signing secrets.
 2. **Brainstorm features.** Done: see **Feature pick after 0.5.0** below. The pick is alert targets on command-line runs.
 3. **Brainstorm testing.** Done: see **Tests to add** below.
 4. **Write the test plan first.** Done: the test plan is below. Start the code next.
-5. **Build, document, and release.** In progress: alert targets on command-line runs are built in the working tree with tests and docs (see **Backlog**). Update this roadmap and the changelog. Bump the version and tag the release when CI is green and the manual checks pass.
+5. **Build, document, and release.** Done for items 1, 2, 4, and 5 of the backlog. Next: work the **Next steps (agent plan)** below, and finish **Your list** when you can. Bump the version and tag the release when CI is green and the manual checks pass.
 
 | Candidate | Value | Size |
 | --- | --- | --- |
@@ -41,14 +75,14 @@ All open work lives here in priority order. Build and check each item in this or
 | --- | --- | --- | --- | --- |
 | 1 | Alert targets on command-line runs (`pymorph run --alert-webhook`, `--alert-email`, `--alert-format`, `--alert-retries`, `--alert-on-success`) | 8.7 | 1 to 2 days | Done: commit `1a43b26` pushed to `main`; CI passed (15 of 15 jobs). `tests/test_cli_alerts.py` and docs are on `main`. |
 | 2 | Run dashboard across projects | 6.7 | 2 to 4 days | Done: `GET /api/dashboard`, the top-bar **Dashboard** screen, `tests/test_dashboard.py`, browser test, and docs. The dashboard finds projects from recent projects, run history, saved schedules, and the `projects/` folder. |
-| 3 | Signed release bundles | 6.0 | 1 day plus certificate setup | Blocked: needs signing certificates and repository secrets (`packaging/README.md`). |
-| 4 | More connectors (for example Google Sheets or BigQuery) | 5.3 | 4 to 7 days | In progress: Google Sheets and Google BigQuery read connectors are built with a service account key, mock-server tests, docs, and a browser test. Still open: a live check with a real Google account (local tests use a fake Google server). Guide: `tutorial/Manual-Check-Google-Connectors.md`. |
+| 3 | Signed release bundles | 6.0 | 1 day plus certificate setup | Waiting on you: add the signing secrets from `packaging/README.md` (see **Your list**). |
+| 4 | More connectors (for example Google Sheets or BigQuery) | 5.3 | 4 to 7 days | In progress: Google Sheets and Google BigQuery read connectors are built with a service account key, mock-server tests, docs, and a browser test. Waiting on you: the live check with a real Google account (see **Your list** and `tutorial/Manual-Check-Google-Connectors.md`). |
 | 5 | Manual 0.5.0 release checks: start the Windows and macOS bundles; build and start the Docker image locally and run one project | none | 0.5 day | Done: manual release workflow run 6 on `main` (27 December 2026) passed. `pymorph verify` passed on the unpacked Linux, Windows, and macOS bundles and on the Docker image, and the Docker container started and passed the `/api/health` check. `release.yml` runs these checks on each release. Optional: open the app in a browser on Windows or macOS to look at the page by eye. |
-| 6 | Live alert check: one real webhook or Slack alert and one real email from a Task Scheduler or systemd timer run | none | 0.5 day | In progress: on 27 December 2026, `pymorph run` sent real webhook alerts to a public HTTPS endpoint. A failed run sent a JSON alert (exit code 1) and a good run with `--alert-on-success` sent a Slack text alert (exit code 0); both arrived. Still open: a real email alert (outgoing SMTP is blocked on this computer) and a run started by Task Scheduler or a systemd timer (this computer has no systemd or cron). Guide: `tutorial/Manual-Check-Live-Alerts.md`. |
+| 6 | Live alert check: one real webhook or Slack alert and one real email from a Task Scheduler or systemd timer run | none | 0.5 day | Waiting on you: the webhook check passed on 27 December 2026 (JSON failure and Slack success alerts arrived). Still open: the real email alert and the Task Scheduler or systemd timer run (see **Your list** and `tutorial/Manual-Check-Live-Alerts.md`). |
 
 ## Feature pick after 0.5.0 (26 December 2026)
 
-Status: the pick is built in the working tree, with tests in `tests/test_cli_alerts.py` and docs in `README.md`, `deploy/README.md`, and the tutorial. It is item 1 of the **Backlog**.
+Status: done. The pick is on `main` as item 1 of the **Backlog**, with tests in `tests/test_cli_alerts.py` and docs in `README.md`, `deploy/README.md`, and the tutorial.
 
 ### Scores
 
