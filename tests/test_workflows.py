@@ -58,8 +58,8 @@ class CiWorkflowTests(unittest.TestCase):
         ):
             self.assertIn(token, runs)
         uses = [step.get("uses", "") for step in steps]
-        self.assertIn("actions/checkout@v4", uses)
-        self.assertIn("actions/setup-python@v5", uses)
+        self.assertIn("actions/checkout@v7", uses)
+        self.assertIn("actions/setup-python@v7", uses)
 
     def test_live_database_job_has_services_and_driver(self):
         live = self.jobs["live-databases"]
@@ -141,11 +141,11 @@ class ReleaseWorkflowTests(unittest.TestCase):
         systems = {item["os"] for item in items}
         self.assertEqual(systems, {"ubuntu-latest", "windows-latest", "macos-15-intel"})
         step_text = "\n".join(str(step) for step in build["steps"])
-        self.assertIn("actions/checkout@v4", step_text)
-        self.assertIn("actions/setup-python@v5", step_text)
+        self.assertIn("actions/checkout@v7", step_text)
+        self.assertIn("actions/setup-python@v7", step_text)
         self.assertIn("pyinstaller", step_text)
         self.assertIn("packaging/build_executable.py --clean", step_text)
-        self.assertIn("actions/upload-artifact@v4", step_text)
+        self.assertIn("actions/upload-artifact@v7", step_text)
         for token in ("pymorph-studio-linux.tar.gz", "pymorph-studio-windows.zip", "pymorph-studio-macos.zip"):
             self.assertIn(token, self.text)
         self.assertIn("Compress-Archive", self.text)
@@ -165,7 +165,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn(token, str(step.get("run", "")))
             self.assertIn("verify-bundle", str(step.get("run", "")))
         upload_index = next(
-            index for index, step in enumerate(build["steps"]) if step.get("uses") == "actions/upload-artifact@v4"
+            index for index, step in enumerate(build["steps"]) if step.get("uses") == "actions/upload-artifact@v7"
         )
         for name in ("Check the bundle (Linux)", "Check the bundle (Windows)", "Check the bundle (macOS)"):
             check_index = next(
@@ -204,16 +204,16 @@ class ReleaseWorkflowTests(unittest.TestCase):
         docker = self.jobs["docker"]
         docker_text = "\n".join(str(step) for step in docker["steps"])
         for token in (
-            "docker/setup-buildx-action@v3",
-            "docker/login-action@v3",
-            "docker/metadata-action@v5",
-            "docker/build-push-action@v6",
+            "docker/setup-buildx-action@v4",
+            "docker/login-action@v4",
+            "docker/metadata-action@v6",
+            "docker/build-push-action@v7",
             "ghcr.io",
             "secrets.GITHUB_TOKEN",
             "github.event_name == 'push'",
         ):
             self.assertIn(token, docker_text)
-        push_step = next(step for step in docker["steps"] if step.get("uses") == "docker/build-push-action@v6")
+        push_step = next(step for step in docker["steps"] if step.get("uses") == "docker/build-push-action@v7")
         self.assertIn("push", push_step["with"])
         self.assertEqual(push_step["with"]["context"], ".")
         self.assertIn("cache-from", push_step["with"])
@@ -229,15 +229,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(release["needs"], ["build-bundles", "docker", "live-databases"])
         self.assertIn("refs/tags/v", release["if"])
         release_text = "\n".join(str(step) for step in release["steps"])
-        self.assertIn("actions/download-artifact@v4", release_text)
-        download = next(step for step in release["steps"] if step.get("uses") == "actions/download-artifact@v4")
+        self.assertIn("actions/download-artifact@v8", release_text)
+        download = next(step for step in release["steps"] if step.get("uses") == "actions/download-artifact@v8")
         self.assertEqual(
             download["with"]["pattern"],
             "pymorph-studio-*",
             "the release job must skip the Docker build cache artifact",
         )
-        self.assertIn("softprops/action-gh-release@v2", release_text)
-        publish = next(step for step in release["steps"] if step.get("uses") == "softprops/action-gh-release@v2")
+        self.assertIn("softprops/action-gh-release@v3", release_text)
+        publish = next(step for step in release["steps"] if step.get("uses") == "softprops/action-gh-release@v3")
         self.assertIs(publish["with"]["generate_release_notes"], True)
         self.assertEqual(publish["with"]["files"], "release-assets/*")
         self.assertIn("ghcr.io", publish["with"]["body"])
@@ -257,7 +257,20 @@ class WorkflowTextTests(unittest.TestCase):
     def test_no_legacy_action_versions(self):
         for path in (CI, RELEASE):
             text = path.read_text(encoding="utf-8")
-            for old in ("actions/checkout@v3", "actions/upload-artifact@v3", "actions/download-artifact@v3"):
+            for old in (
+                "actions/checkout@v3",
+                "actions/checkout@v4",
+                "actions/setup-python@v5",
+                "actions/upload-artifact@v3",
+                "actions/upload-artifact@v4",
+                "actions/download-artifact@v3",
+                "actions/download-artifact@v4",
+                "docker/setup-buildx-action@v3",
+                "docker/login-action@v3",
+                "docker/metadata-action@v5",
+                "docker/build-push-action@v6",
+                "softprops/action-gh-release@v2",
+            ):
                 self.assertNotIn(old, text, f"{path.name} uses an old action: {old}")
 
 
