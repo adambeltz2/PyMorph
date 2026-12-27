@@ -58,17 +58,7 @@ jobs:
         run: bash -n start-pymorph.sh start-pymorph.command
 
       - name: Run the self-test
-        shell: bash
-        run: |
-          set -o pipefail
-          pymorph test 2>&1 | tee selftest.log
-
-      - name: Report self-test failure
-        if: failure()
-        shell: bash
-        run: |
-          lines=$(tail -n 80 selftest.log | tr '\r' ' ' | sed 's/%/%25/g' | tr '\n' ' ' | cut -c1-7000)
-          echo "::error title=Self-test failure::$lines"
+        run: pymorph test
 
   browser:
     name: Browser tests - Playwright
