@@ -83,6 +83,14 @@ docker run -d --name pymorph-studio -p 3000:3000 \
   pymorph-studio
 ```
 
+Check the image with the built-in self-check:
+
+```bash
+docker run --rm pymorph-studio pymorph verify
+```
+
+The self-check uses temporary folders and a free loopback port. It tests the packages, app files, local server, demo preview, and a small CSV workflow with an export. It does not touch mounted projects or `.pymorph_data`.
+
 Open `http://127.0.0.1:3000`. The container runs `pymorph --host 0.0.0.0 --port 3000 --no-browser`. Mount `/app/projects` for your saved projects, `/app/examples` if you want the examples, and `/app/.pymorph_data` to keep history, schedules, and locks after the container is recreated. Check the container health with `docker inspect --format='{{.State.Health.Status}}' pymorph-studio`, and read the logs with `docker logs pymorph-studio`.
 
 To run one project in a container and exit:
@@ -141,7 +149,7 @@ For secrets used by connections and API steps, use the **Secrets** screen in the
 ## CI and release workflow
 
 - `.github/workflows/ci.yml` has a `test` matrix for Windows, macOS, and Linux with Python 3.10 to 3.13, a `browser` job that runs the Playwright browser tests, a `performance` job that checks the large CSV and Parquet baseline in `tests/performance_baseline.json`, and a `live-databases` job that runs the MySQL and SQL Server live tests against service containers.
-- `.github/workflows/release.yml` runs on a `v*` tag or by hand. It builds bundled apps for Linux, Windows, and macOS, signs them when the signing secrets are set, pushes a Docker image to `ghcr.io/<owner>/<repo>`, runs the `live-databases` job, and creates a GitHub release with the three bundles attached. The release notes record the live MySQL and SQL Server result.
+- `.github/workflows/release.yml` runs on a `v*` tag or by hand. It builds bundled apps for Linux, Windows, and macOS, runs `pymorph verify` on each unpacked bundle and on the Docker image, signs the bundles when the signing secrets are set, pushes a Docker image to `ghcr.io/<owner>/<repo>`, runs the `live-databases` job, and creates a GitHub release with the three bundles attached. The release notes record the live MySQL and SQL Server result.
 
 Optional signing secrets: `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD`, `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_SIGN_IDENTITY`, `MACOS_NOTARY_APPLE_ID`, `MACOS_NOTARY_TEAM_ID`, and `MACOS_NOTARY_PASSWORD`. Without them, the bundles are built unsigned and the workflow still succeeds.
 

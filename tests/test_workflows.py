@@ -48,6 +48,7 @@ class CiWorkflowTests(unittest.TestCase):
         for token in (
             "pymorph --version",
             "pymorph --check --port 3987",
+            "pymorph verify",
             "node --check static/app.js",
             "bash -n start-pymorph.sh start-pymorph.command",
             "pymorph test",
@@ -149,6 +150,39 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn(token, self.text)
         self.assertIn("Compress-Archive", self.text)
         self.assertIn("ditto -c -k --keepParent", self.text)
+
+    def test_bundle_and_docker_verify_steps(self):
+        build = self.jobs["build-bundles"]
+        steps = {step.get("name"): step for step in build["steps"]}
+        for name, condition, token in (
+            ("Check the bundle (Linux)", "runner.os == 'Linux'", "./verify-bundle/pymorph-studio/pymorph-studio verify"),
+            ("Check the bundle (Windows)", "runner.os == 'Windows'", "pymorph-studio.exe verify"),
+            ("Check the bundle (macOS)", "runner.os == 'macOS'", "./verify-bundle/pymorph-studio/pymorph-studio verify"),
+        ):
+            step = steps.get(name)
+            self.assertIsNotNone(step, f"The release build is missing: {name}")
+            self.assertEqual(step.get("if"), condition)
+            self.assertIn(token, str(step.get("run", "")))
+            self.assertIn("verify-bundle", str(step.get("run", "")))
+        upload_index = next(
+            index for index, step in enumerate(build["steps"]) if step.get("uses") == "actions/upload-artifact@v4"
+        )
+        for name in ("Check the bundle (Linux)", "Check the bundle (Windows)", "Check the bundle (macOS)"):
+            check_index = next(
+                index for index, step in enumerate(build["steps"]) if step.get("name") == name
+            )
+            self.assertLess(check_index, upload_index, f"{name} must run before the bundle upload")
+        docker = self.jobs["docker"]
+        docker_steps = {step.get("name"): step for step in docker["steps"]}
+        build_step = docker_steps.get("Build the image for a local check")
+        self.assertIsNotNone(build_step)
+        self.assertEqual(build_step["run"], "docker build -t pymorph-studio-verify .")
+        check_step = docker_steps.get("Check the Docker image")
+        self.assertIsNotNone(check_step)
+        check_run = check_step["run"]
+        self.assertIn("docker run --rm pymorph-studio-verify pymorph verify", check_run)
+        self.assertIn("http://127.0.0.1:3990/api/health", check_run)
+        self.assertIn("docker rm -f pymorph-verify", check_run)
 
     def test_optional_signing_is_secret_gated(self):
         build = self.jobs["build-bundles"]

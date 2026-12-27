@@ -39,6 +39,7 @@ hiddenimports = [
     "pymorph.schedule_cli",
     "pymorph.selftest",
     "pymorph.scheduler",
+    "pymorph.verify",
 ]
 
 packages = ["pyarrow", "duckdb", "psycopg", "openpyxl"]

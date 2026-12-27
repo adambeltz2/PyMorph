@@ -43,7 +43,7 @@ All open work lives here in priority order. Build and check each item in this or
 | 2 | Run dashboard across projects | 6.7 | 2 to 4 days | Done: `GET /api/dashboard`, the top-bar **Dashboard** screen, `tests/test_dashboard.py`, browser test, and docs. The dashboard finds projects from recent projects, run history, saved schedules, and the `projects/` folder. |
 | 3 | Signed release bundles | 6.0 | 1 day plus certificate setup | Blocked: needs signing certificates and repository secrets (`packaging/README.md`). |
 | 4 | More connectors (for example Google Sheets or BigQuery) | 5.3 | 4 to 7 days | In progress: Google Sheets and Google BigQuery read connectors are built with a service account key, mock-server tests, docs, and a browser test. Still open: a live check with a real Google account (local tests use a fake Google server). Guide: `tutorial/Manual-Check-Google-Connectors.md`. |
-| 5 | Manual 0.5.0 release checks: start the Windows and macOS bundles; build and start the Docker image locally and run one project | none | 0.5 day | Blocked on this computer: no Windows, macOS, or Docker. |
+| 5 | Manual 0.5.0 release checks: start the Windows and macOS bundles; build and start the Docker image locally and run one project | none | 0.5 day | Partly automated: `pymorph verify` now runs in `release.yml` on each unpacked Windows, macOS, and Linux bundle and on the Docker image. The next release run will confirm the checks; manual start checks stay open until then. |
 | 6 | Live alert check: one real webhook or Slack alert and one real email from a Task Scheduler or systemd timer run | none | 0.5 day | Manual only; local tests use fake servers. Do this after item 1 ships. |
 
 ## Feature pick after 0.5.0 (26 December 2026)

@@ -48,6 +48,7 @@ jobs:
           python app.py --version
           pymorph --version
           pymorph --check --port 3987
+          pymorph verify
 
       - name: Check the browser script syntax
         run: node --check static/app.js

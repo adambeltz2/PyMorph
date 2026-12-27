@@ -1485,7 +1485,7 @@ docker build --build-arg PYMORPH_EXTRAS=cloud,mysql,secrets -t pymorph-studio:ex
 
 ### CI test matrix
 
-`.github/workflows/ci.yml` runs on every push and pull request. It tests a matrix of three systems (`ubuntu-latest`, `windows-latest`, `macos-15-intel`) and four Python versions (3.10, 3.11, 3.12, 3.13). Each job installs the package, checks `pymorph --version` and `pymorph --check --port 3987`, checks the browser script syntax with Node.js, checks the start scripts with `bash -n` on macOS and Linux, and runs `pymorph test` (including the browser checks when Playwright and Chromium are available, and the local S3/SFTP live protocol tests when `boto3`, `paramiko`, and `moto` are installed).
+`.github/workflows/ci.yml` runs on every push and pull request. It tests a matrix of three systems (`ubuntu-latest`, `windows-latest`, `macos-15-intel`) and four Python versions (3.10, 3.11, 3.12, 3.13). Each job installs the package, checks `pymorph --version`, `pymorph --check --port 3987`, and `pymorph verify`, checks the browser script syntax with Node.js, checks the start scripts with `bash -n` on macOS and Linux, and runs `pymorph test` (including the browser checks when Playwright and Chromium are available, and the local S3/SFTP live protocol tests when `boto3`, `paramiko`, and `moto` are installed).
 
 Two more jobs show quality results on every pull request: `browser` runs `tests.test_browser_ui` and `tests.test_browser_followups` with Playwright and fails if a test skips, and `performance` runs `tests.test_performance` against the time baseline in `tests/performance_baseline.json`.
 
@@ -1542,6 +1542,17 @@ pymorph --check --port 3001
 | Port | The port (default 3000) is free on the host |
 
 It exits with code 0 when every check passes and 1 when a check fails. Fix the failed item and run it again.
+
+### Check a bundle or Docker image with `pymorph verify`
+
+```bash
+./pymorph-studio/pymorph-studio verify      # bundle on macOS or Linux
+pymorph-studio.exe verify                   # bundle on Windows
+docker run --rm IMAGE pymorph verify        # Docker image
+pymorph verify                              # source install
+```
+
+`pymorph verify` checks the app that is running it. It tests Python and the required packages, write access in a temporary folder, app files (interface, demo project, tutorial, and changelog), the local server on a free loopback port (health route, page, script, and demo preview), and a small CSV workflow with an export. It uses temporary folders and does not open the browser or touch saved projects. It prints `[OK]` or `[FAIL]` for each check and exits 0 when every check passes. The release workflow runs `pymorph verify` on each unpacked bundle and on the Docker image before it publishes them.
 
 ### Automated browser tests and performance tests
 

@@ -3,6 +3,7 @@
     pymorph                      Start the local browser app
     pymorph --port 3001          Start the app on another port
     pymorph --check              Check Python, packages, write access, and port 3000
+    pymorph verify               Check this install, bundle, or Docker image
     pymorph run project.pymorph  Run a project from the terminal
     pymorph schedule run         Run schedules without the app window
     pymorph schedule status      Show the scheduler state and next runs
@@ -29,6 +30,7 @@ USAGE = """PyMorph Studio
 Usage:
   pymorph [--host HOST] [--port PORT] [--no-browser]   Start the browser app
   pymorph --check [--host HOST] [--port PORT]          Check the install and port
+  pymorph verify                                        Check this install, bundle, or Docker image
   pymorph run PROJECT [--base-dir DIR] [--param NAME=VALUE]... [--json]
   pymorph schedule run [--once] [--interval SECONDS]       Run schedules without the app
   pymorph schedule status                                  Show the scheduler state
@@ -181,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
         except SystemExit as exc:
             return int(exc.code or 0)
         return run_check(check_args.host, check_args.port)
+    if args and args[0] == "verify":
+        from .verify import main as verify_main
+
+        return verify_main(args[1:])
     if args and args[0] == "run":
         from .cli import main as run_main
 

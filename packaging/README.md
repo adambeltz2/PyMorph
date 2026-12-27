@@ -65,14 +65,29 @@ Without these secrets, the bundles are built unsigned and the workflow still suc
 
 ## Test the build
 
+Run the self-check from the built folder:
+
 ```bash
 # macOS and Linux
+./dist/pymorph-studio/pymorph-studio verify
+```
+
+```powershell
+# Windows
+.\dist\pymorph-studio\pymorph-studio.exe verify
+```
+
+The check uses temporary folders and a free loopback port. It tests Python and the required packages, write access, the app files (interface, demo project, tutorial, and changelog), the local server (health route, page, script, and demo preview), and a small CSV workflow with an export. It prints `[OK]` or `[FAIL]` for each check and exits 0 when every check passes. It does not open the browser or touch saved projects.
+
+Quick manual checks are still useful:
+
+```bash
 ./dist/pymorph-studio/pymorph-studio --version
 ./dist/pymorph-studio/pymorph-studio --check --port 3987
 ./dist/pymorph-studio/pymorph-studio --port 3987 --no-browser
 ```
 
-Open `http://127.0.0.1:3987` to check that the browser files and the tutorial load. On Windows, run `dist\pymorph-studio\pymorph-studio.exe` with the same arguments.
+Open `http://127.0.0.1:3987` to check the page in a browser. On Windows, run `dist\pymorph-studio\pymorph-studio.exe` with the same arguments. The release workflow runs `verify` on each unpacked bundle before it uploads the bundle.
 
 ## Related files
 
