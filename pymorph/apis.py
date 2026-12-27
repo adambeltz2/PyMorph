@@ -174,6 +174,7 @@ def clean_api_connection(raw: dict[str, Any]) -> dict[str, Any]:
         "credentials": credentials,
         "headers": headers,
         "allow_writes": allow_writes,
+        "shared_id": str(raw.get("shared_id") or "").strip(),
         "verify_tls": bool(verify),
         "timeout_seconds": timeout,
     }

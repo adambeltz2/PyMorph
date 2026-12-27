@@ -854,6 +854,52 @@ class BrowserFollowupUITests(unittest.TestCase):
         self.assertEqual(airtable.get("auth_type"), "bearer")
         self.assertEqual(airtable.get("token"), "${AIRTABLE_TOKEN}")
         self.assertFalse(airtable.get("allow_writes"))
+        self.assertTrue(str(airtable.get("shared_id") or "").startswith("shared_"))
+        # The project row says it came from the shared list.
+        project_row = page.locator("#modalRoot .conn-row", has_text="Team Airtable").filter(has=page.locator("[data-action='api-edit']"))
+        self.assertIn("From shared connection", project_row.inner_text())
+
+        # Update the shared copy from the project copy after a confirm.
+        project_row.locator("[data-action='api-edit']").click()
+        page.wait_for_selector("#apiToken")
+        self.wait_text("#modalRoot .conn-form", "Copied from shared connection")
+        self.assertEqual(page.locator("#apiSharedSaveBtn").inner_text().strip(), "Update shared connection")
+        page.fill("#apiConnTimeout", "45")
+        page.click("#apiSharedSaveBtn")
+        self.wait_text("#modalRoot .modal-sm", "Update this shared connection?")
+        page.click("#confirmOk")
+        page.wait_for_function(
+            "async () => { const data = await api('/api/apis/shared'); const item = (data.connections || []).find((entry) => entry.name === 'Team Airtable'); return !!(item && item.timeout_seconds === 45); }"
+        )
+        page.wait_for_selector("#modalRoot .conn-test.ok")
+        self.wait_text("#modalRoot .conn-test.ok", "Updated shared connection “Team Airtable”.")
+        updated_copy = page.evaluate("() => state.project.api_connections.find((item) => item.name === 'Team Airtable')")
+        self.assertEqual(updated_copy.get("timeout_seconds"), 45)
+        self.assertEqual(updated_copy.get("shared_id"), airtable.get("shared_id"))
+        page.click("#modalRoot [data-action='api-back']")
+        page.wait_for_selector("#modalRoot [data-action='api-shared-edit']")
+
+        # Edit the shared entry directly; the confirm appears and copies stay as they are.
+        shared_edit = page.locator("#modalRoot .conn-row", has_text="Team Airtable").filter(has=page.locator("[data-action='api-shared-edit']"))
+        shared_edit.locator("[data-action='api-shared-edit']").click()
+        page.wait_for_selector("#apiToken")
+        self.wait_text("#modalRoot .conn-form", "Shared connection “Team Airtable”")
+        self.assertEqual(page.locator("#modalRoot .modal-head h3").inner_text().strip(), "Edit shared connection")
+        self.assertIsNone(page.query_selector("#apiSaveBtn"))
+        page.fill("#apiConnTimeout", "40")
+        page.click("#apiSharedSaveBtn")
+        self.wait_text("#modalRoot .modal-sm", "Update this shared connection?")
+        page.click("#confirmOk")
+        self.wait_text("#toastRoot", "Updated shared connection “Team Airtable”.")
+        page.wait_for_function(
+            "async () => { const data = await api('/api/apis/shared'); const item = (data.connections || []).find((entry) => entry.name === 'Team Airtable'); return !!(item && item.timeout_seconds === 40); }"
+        )
+        self.assertEqual(
+            page.evaluate("() => state.project.api_connections.find((item) => item.name === 'Team Airtable').timeout_seconds"),
+            45,
+        )
+        page.wait_for_selector(f"#modalRoot [data-action='api-use'][data-id='{airtable['id']}']")
+
         use_button = f"#modalRoot [data-action='api-use'][data-id='{airtable['id']}']"
         page.wait_for_selector(use_button)
         page.click(use_button)

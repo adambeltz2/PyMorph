@@ -829,7 +829,8 @@ You can read Airtable records with a personal access token. No extra packages ar
 ### Shared API connections across projects
 
 - In the connection editor, click **Save to shared list** to save a connection in `.pymorph_data/api_connections.json` in the app data folder. Shared connections appear under **Shared connections** in the **API connections** dialog in every project.
-- Click **Add to project** next to a shared connection to add a copy to the open project. Edits to the project copy do not change the shared copy. To update a shared connection, open the editor, make the change, and click **Save to shared list** again; a shared connection with the same name and connector is updated.
+- Click **Add to project** next to a shared connection to add a copy to the open project. The project copy shows **From shared connection** in the API connections dialog. Edits saved with **Save connection** change only the project copy; they do not change the shared copy.
+- To update a shared connection, edit it under **Shared connections** with the edit button, or open a project copy and make your change, then click **Update shared connection**. A confirm dialog shows that the shared copy changes for all projects; copies already in other projects stay the same until you update them. After you confirm, the shared copy and the open project copy keep the new settings.
 - Shared connections must keep sign-in secrets as references: use `${API_TOKEN}`, `${secret:NAME}`, or `${GOOGLE_SERVICE_ACCOUNT_JSON}`. A plain token, password, API key header value, or service account key is rejected with a clear message, so the shared file never holds a secret.
 
 ## 17. Read and write Parquet files
@@ -871,11 +872,12 @@ The output lists each step with `OK` or `ERROR`, the row and column counts, and 
 
 Add `--json` to print the whole run result as JSON, with the same fields as the browser preview: results, rows, warnings, column statistics, and exported items.
 
-**Check API connections before a run.** `pymorph connections test PROJECT` tests every saved API connection in a project and prints `OK` or `FAIL` with the message. Use `--name NAME` to test one connection, `--base-dir DIR` for `.env` files and key paths, and `--json` for JSON output. The exit code is 0 when every connection works, 1 when one fails, and 2 for a bad project or option.
+**Check API connections before a run.** `pymorph connections test PROJECT` tests every saved API connection in a project and prints `OK` or `FAIL` with the message. Use `--name NAME` to test one connection, `--base-dir DIR` for `.env` files and key paths, and `--json` for JSON output. Use `pymorph connections test --shared` to test the shared connections in `.pymorph_data/api_connections.json` instead; the project path is optional and only sets the base folder. The exit code is 0 when every connection works, 1 when one fails, and 2 for a bad project or option.
 
 ```bash
 pymorph connections test projects/sales.pymorph
 pymorph connections test projects/sales.pymorph --name "Orders API" --json
+pymorph connections test --shared --name "Team API"
 ```
 
 > [!NOTE]

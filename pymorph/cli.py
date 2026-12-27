@@ -41,6 +41,7 @@ from .locks import LockBusy, acquire_project_lock
 from .params import parse_param_overrides
 from .projects import load_project_file
 from .runner import run_project
+from .shared import list_shared_connections
 from .scheduler import (
     DEFAULT_ALERT_RETRIES,
     MAX_ALERT_RETRIES,
@@ -368,16 +369,18 @@ def connections_main(argv: list[str] | None = None) -> int:
     """Check saved API connections from the terminal.
 
     pymorph connections test PROJECT [--name NAME] [--base-dir DIR] [--json]
+    pymorph connections test --shared [--name NAME] [--base-dir DIR] [--json]
     """
     parser = argparse.ArgumentParser(
         prog="pymorph connections",
-        description="Test the API connections saved in a PyMorph Studio project.",
+        description="Test the API connections saved in a PyMorph Studio project or the shared list.",
     )
     subparsers = parser.add_subparsers(dest="command")
-    test = subparsers.add_parser("test", help="Test one or every API connection in a project")
-    test.add_argument("project", help="Path to the .pymorph project file")
+    test = subparsers.add_parser("test", help="Test one or every API connection in a project or the shared list")
+    test.add_argument("project", nargs="?", default="", help="Path to the .pymorph project file")
+    test.add_argument("--shared", action="store_true", help="Test the shared connections in the app data folder instead of the project connections")
     test.add_argument("--name", default="", metavar="NAME", help="Only test the connection with this name")
-    test.add_argument("--base-dir", default="", metavar="DIR", help="Folder for .env files and key paths (default: the project folder)")
+    test.add_argument("--base-dir", default="", metavar="DIR", help="Folder for .env files and key paths (default: the project folder, or the current folder with --shared)")
     test.add_argument("--json", action="store_true", help="Print the results as JSON")
     try:
         args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
@@ -386,18 +389,28 @@ def connections_main(argv: list[str] | None = None) -> int:
     if args.command != "test":
         parser.print_help()
         return 2
-    project_path = Path(args.project).expanduser()
-    if not project_path.exists() or not project_path.is_file():
+    raw_project = str(args.project or "").strip()
+    project_path: Path | None = Path(raw_project).expanduser() if raw_project else None
+    if project_path is None and not args.shared:
+        print("Error: enter a project file path, or use --shared.", file=sys.stderr)
+        return 2
+    if project_path is not None and (not project_path.exists() or not project_path.is_file()):
         print(f"Error: project file not found: {project_path}", file=sys.stderr)
         return 2
     try:
-        project = load_project_file(str(project_path))
+        if args.shared:
+            connections = list_shared_connections()
+            if not connections:
+                print("Error: there are no shared API connections.", file=sys.stderr)
+                return 2
+        else:
+            project = load_project_file(str(project_path))
+            connections = [item for item in (project.get("api_connections") or []) if isinstance(item, dict)]
+            if not connections:
+                print("Error: this project has no API connections.", file=sys.stderr)
+                return 2
     except MorphError as exc:
         print(f"Error: {exc}", file=sys.stderr)
-        return 2
-    connections = [item for item in (project.get("api_connections") or []) if isinstance(item, dict)]
-    if not connections:
-        print("Error: this project has no API connections.", file=sys.stderr)
         return 2
     wanted = str(args.name or "").strip().lower()
     if wanted:
@@ -410,8 +423,10 @@ def connections_main(argv: list[str] | None = None) -> int:
         if not Path(base_dir).is_dir():
             print(f"Error: base folder not found: {base_dir}", file=sys.stderr)
             return 2
-    else:
+    elif project_path is not None:
         base_dir = str(project_path.resolve().parent)
+    else:
+        base_dir = str(Path.cwd())
     results: list[dict[str, Any]] = []
     failed = 0
     for item in connections:
@@ -425,9 +440,15 @@ def connections_main(argv: list[str] | None = None) -> int:
             entry.update({"ok": False, "message": str(exc)})
         results.append(entry)
     if args.json:
-        print(json.dumps({"project": str(project_path), "ok": failed == 0, "results": results}, ensure_ascii=False))
+        payload = {"ok": failed == 0, "shared": bool(args.shared), "results": results}
+        if project_path is not None:
+            payload["project"] = str(project_path)
+        print(json.dumps(payload, ensure_ascii=False))
     else:
-        print(f"PyMorph Studio - API connections: {project_path}")
+        if args.shared:
+            print("PyMorph Studio - shared API connections")
+        else:
+            print(f"PyMorph Studio - API connections: {project_path}")
         for entry in results:
             print(f"[{'OK' if entry['ok'] else 'FAIL'}] {entry['name']}: {entry['message']}")
         print(f"{len(results) - failed} OK, {failed} failed.")

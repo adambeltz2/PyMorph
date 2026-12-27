@@ -6446,7 +6446,7 @@ function apiConnectionDetail(conn) {
 }
 
 function defaultApiDraft() {
-  return { id: '', name: '', provider: 'rest', base_url: '', auth_type: 'none', token: '', username: '', password: '', header_name: '', header_value: '', credentials: '', headers: [], allow_writes: false, verify_tls: true, timeout_seconds: 30 };
+  return { id: '', name: '', provider: 'rest', base_url: '', auth_type: 'none', token: '', username: '', password: '', header_name: '', header_value: '', credentials: '', headers: [], allow_writes: false, shared_id: '', verify_tls: true, timeout_seconds: 30 };
 }
 
 function cleanApiDraft(draft) {
@@ -6467,6 +6467,7 @@ function cleanApiDraft(draft) {
     header_name: rest ? String(draft.header_name || '').trim() : '', header_value: rest ? String(draft.header_value || '') : '',
     credentials: google ? String(draft.credentials || '') : '', headers,
     allow_writes: google ? draft.allow_writes === true : false,
+    shared_id: String(draft.shared_id || '').trim(),
     verify_tls: draft.verify_tls !== false,
     timeout_seconds: Number.isFinite(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 30
   };
@@ -6518,6 +6519,7 @@ async function addSharedApiToProject(id) {
   if (!Array.isArray(state.project.api_connections)) state.project.api_connections = [];
   const clean = cleanApiDraft(clone(shared));
   clean.id = genApiId();
+  clean.shared_id = shared.id;
   state.project.api_connections.push(clean);
   markDirty();
   renderAll();
@@ -6553,22 +6555,24 @@ function renderApisModal() {
 
 function apiListHtml() {
   const connections = Array.isArray(state.project.api_connections) ? state.project.api_connections : [];
+  const shared = Array.isArray(sharedApis) ? sharedApis : [];
+  const sharedIds = new Set(shared.map((item) => item.id));
   const tokenExample = '${API_TOKEN}';
   const rows = connections.map((conn) => `<div class="conn-row">
     <span class="conn-ico api">${icon('api', 17)}</span>
-    <div class="conn-info"><div class="conn-name">${esc(conn.name)}</div><div class="conn-detail" title="${esc(apiConnectionDetail(conn))}">${esc(apiConnectionDetail(conn))}</div></div>
+    <div class="conn-info"><div class="conn-name">${esc(conn.name)}</div><div class="conn-detail" title="${esc(apiConnectionDetail(conn))}">${esc(apiConnectionDetail(conn))}</div>${conn.shared_id && sharedIds.has(conn.shared_id) ? '<div class="conn-detail">From shared connection</div>' : ''}</div>
     <div class="conn-actions">
       <button type="button" class="btn btn-secondary btn-sm" data-action="api-use" data-id="${esc(conn.id)}" title="Add a workflow step that loads from this API">${icon('plus', 13)} Use</button>
       <button type="button" class="icon-btn" data-action="api-edit" data-id="${esc(conn.id)}" title="Edit API connection">${icon('edit', 16)}</button>
       <button type="button" class="icon-btn danger-hover" data-action="api-delete" data-id="${esc(conn.id)}" title="Delete API connection">${icon('trash', 16)}</button>
     </div>
   </div>`).join('');
-  const shared = Array.isArray(sharedApis) ? sharedApis : [];
   const sharedRows = shared.map((conn) => `<div class="conn-row">
     <span class="conn-ico api">${icon('api', 17)}</span>
     <div class="conn-info"><div class="conn-name">${esc(conn.name)}</div><div class="conn-detail" title="${esc(apiConnectionDetail(conn))}">${esc(apiConnectionDetail(conn))}</div></div>
     <div class="conn-actions">
       <button type="button" class="btn btn-secondary btn-sm" data-action="api-shared-add" data-id="${esc(conn.id)}" title="Add a copy of this shared connection to the project">${icon('plus', 13)} Add to project</button>
+      <button type="button" class="icon-btn" data-action="api-shared-edit" data-id="${esc(conn.id)}" title="Edit shared connection">${icon('edit', 16)}</button>
       <button type="button" class="icon-btn danger-hover" data-action="api-shared-delete" data-id="${esc(conn.id)}" title="Delete shared connection">${icon('trash', 16)}</button>
     </div>
   </div>`).join('');
@@ -6606,9 +6610,23 @@ function openApiEditor(existingId = null, options = {}) {
     draft = defaultApiDraft();
   }
   apiUI = {
-    view: 'form', draft, editingId, forStepId: options.forStepId || null, backToList: !!options.backToList,
+    view: 'form', draft, editingId, editingSharedId: null, forStepId: options.forStepId || null, backToList: !!options.backToList,
     onSaved: typeof options.onSaved === 'function' ? options.onSaved : null,
     error: '', testState: null, testing: false
+  };
+  renderApisModal();
+}
+
+function openSharedEditor(sharedId) {
+  if (!state.project) return;
+  const shared = (Array.isArray(sharedApis) ? sharedApis : []).find((item) => item.id === sharedId);
+  if (!shared) return;
+  const draft = cleanApiDraft(clone(shared));
+  draft.id = '';
+  draft.shared_id = shared.id;
+  apiUI = {
+    view: 'form', draft, editingId: null, editingSharedId: shared.id, forStepId: null, backToList: true,
+    onSaved: null, error: '', testState: null, testing: false
   };
   renderApisModal();
 }
@@ -6618,12 +6636,21 @@ function apiEditorHtml() {
   const provider = Object.prototype.hasOwnProperty.call(API_PROVIDER_LABEL, draft.provider) ? draft.provider : 'rest';
   const rest = provider === 'rest';
   const auth = draft.auth_type || 'none';
-  const title = apiUI.editingId ? 'Edit API connection' : 'New API connection';
+  const editingShared = !!apiUI.editingSharedId;
+  const title = editingShared ? 'Edit shared connection' : (apiUI.editingId ? 'Edit API connection' : 'New API connection');
   const tokenExample = '${API_TOKEN}';
   const passwordExample = '${API_PASSWORD}';
   const keyExample = '${API_KEY}';
   const credentialExample = '${GOOGLE_SERVICE_ACCOUNT_JSON}';
+  const sharedLink = !editingShared && draft.shared_id
+    ? (Array.isArray(sharedApis) ? sharedApis.find((item) => item.id === draft.shared_id) || null : { id: draft.shared_id, name: draft.name || '' })
+    : null;
   let fields = `<div class="form-block"><label class="field-label" for="apiConnName">Connection name</label><input id="apiConnName" class="text-input" value="${esc(draft.name || '')}" placeholder="Sales API" maxlength="80" autocomplete="off" spellcheck="false"></div>`;
+  if (editingShared) {
+    fields += `<div class="form-tip" style="margin-bottom:10px">${icon('info', 15)}<span>Shared connection “${esc(draft.name || '')}” in the app data folder. Your change applies to every project that adds this shared connection. Copies already in other projects stay the same until you update them.</span></div>`;
+  } else if (sharedLink) {
+    fields += `<div class="form-tip" style="margin-bottom:10px">${icon('info', 15)}<span>Copied from shared connection “${esc(sharedLink.name)}”. <strong>Update shared connection</strong> changes the shared copy for all projects. <strong>Save connection</strong> changes only this project copy.</span></div>`;
+  }
   fields += fieldHtml('Connector', selectHtml('apiProvider', [
     { value: 'rest', label: 'REST API (JSON, XML, or CSV)' }, { value: 'google_sheets', label: 'Google Sheets' }, { value: 'bigquery', label: 'Google BigQuery' }, { value: 'airtable', label: 'Airtable' }
   ], provider), 'Google Sheets and BigQuery sign in with a Google service account. Airtable uses a personal access token.');
@@ -6673,10 +6700,12 @@ function apiEditorHtml() {
     <div class="modal-body"><div class="conn-form">${fields}${errorHtml}${testHtml}</div></div>
     <div class="modal-foot conn-foot">
       <button type="button" class="btn btn-secondary" id="apiTestBtn" ${testing ? 'disabled' : ''}>${testing ? '<span class="mini-spinner"></span> Testing…' : `${icon('api', 15)} Test connection`}</button>
-      <button type="button" class="btn btn-secondary" id="apiSharedSaveBtn" ${testing ? 'disabled' : ''} title="Save a copy in the shared list for all projects">Save to shared list</button>
+      ${editingShared
+        ? `<span class="spacer"></span>${backButton}<button type="button" class="btn btn-primary" id="apiSharedSaveBtn" ${testing ? 'disabled' : ''} title="Update this shared connection for all projects">Update shared connection</button>`
+        : `<button type="button" class="btn btn-secondary" id="apiSharedSaveBtn" ${testing ? 'disabled' : ''} title="${sharedLink ? 'Update the shared copy for all projects' : 'Save a copy in the shared list for all projects'}">${sharedLink ? 'Update shared connection' : 'Save to shared list'}</button>
       <span class="spacer"></span>
       ${backButton}
-      <button type="button" class="btn btn-primary" id="apiSaveBtn" ${testing ? 'disabled' : ''}>${apiUI.forStepId ? 'Save and use' : 'Save connection'}</button>
+      <button type="button" class="btn btn-primary" id="apiSaveBtn" ${testing ? 'disabled' : ''}>${apiUI.forStepId ? 'Save and use' : 'Save connection'}</button>`}
     </div>
   </div></div>`;
 }
@@ -6769,7 +6798,7 @@ function bindApiEditor() {
     renderApisModal();
   });
   const nameInput = $('#apiConnName');
-  if (nameInput) nameInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); saveApiFromEditor(); } });
+  if (nameInput) nameInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); if (apiUI && apiUI.editingSharedId) saveSharedFromEditor(); else saveApiFromEditor(); } });
 }
 
 async function testApiFromEditor() {
@@ -6846,23 +6875,71 @@ function saveApiFromEditor() {
   }
 }
 
+function linkedSharedId() {
+  if (!apiUI || !apiUI.draft) return '';
+  const id = String(apiUI.draft.shared_id || '').trim();
+  if (!id) return '';
+  if (sharedApis === null) return id;
+  return (Array.isArray(sharedApis) && sharedApis.some((item) => item.id === id)) ? id : '';
+}
+
 async function saveSharedFromEditor() {
   if (!apiUI || apiUI.view !== 'form' || apiUI.testing) return;
   syncApiDraftFromForm();
   const error = validateApiDraft(apiUI.draft);
   if (error) { apiUI.error = error; apiUI.testState = null; renderApisModal(); return; }
   const context = apiUI;
+  const sharedId = String(context.editingSharedId || linkedSharedId() || '').trim();
+  if (sharedId) {
+    const name = String(context.draft.name || '').trim();
+    const ok = await confirmDialog({
+      title: 'Update this shared connection?',
+      message: `“${name}” in the shared list changes for all projects. Copies already in other projects stay the same until you update them.`,
+      confirmLabel: 'Update shared connection'
+    });
+    if (!ok) { if (apiUI === context) renderApisModal(); return; }
+    if (apiUI !== context) return;
+  }
   context.error = '';
   context.testState = null;
   context.testing = true;
   renderApisModal();
   try {
-    const result = await postJson('/api/apis/shared/save', { connection: cleanApiDraft(context.draft) });
+    const payload = cleanApiDraft(context.draft);
+    if (sharedId) payload.id = sharedId;
+    const result = await postJson('/api/apis/shared/save', { connection: payload });
     if (apiUI !== context) return;
+    const savedShared = result.connection || null;
+    const savedId = (savedShared && savedShared.id) || sharedId;
+    const savedName = (savedShared && savedShared.name) || context.draft.name;
     context.testing = false;
     sharedApis = null;
     loadSharedApis();
-    context.testState = { kind: 'ok', message: `Saved “${(result.connection && result.connection.name) || context.draft.name}” to shared connections.` };
+    if (context.editingSharedId) {
+      apiUI = { view: 'list' };
+      renderApisModal();
+      renderAll();
+      schedulePreview(80);
+      toast(`Updated shared connection “${savedName}”.`, 'success', 3200);
+      return;
+    }
+    if (sharedId) {
+      context.draft.shared_id = savedId;
+      const list = Array.isArray(state.project.api_connections) ? state.project.api_connections : [];
+      const index = context.editingId ? list.findIndex((item) => item.id === context.editingId) : -1;
+      if (index >= 0) {
+        const clean = cleanApiDraft(context.draft);
+        clean.id = list[index].id;
+        clean.shared_id = savedId;
+        list.splice(index, 1, clean);
+        markDirty();
+        renderAll();
+        schedulePreview(80);
+      }
+      context.testState = { kind: 'ok', message: `Updated shared connection “${savedName}”.` };
+    } else {
+      context.testState = { kind: 'ok', message: `Saved “${savedName}” to shared connections.` };
+    }
     renderApisModal();
   } catch (error) {
     if (apiUI !== context) return;
@@ -7066,6 +7143,7 @@ document.addEventListener('click', async (event) => {
       if (conn) addApiStepFromConnection(conn);
       return;
     }
+    if (action === 'api-shared-edit') { openSharedEditor(target.dataset.id); return; }
     if (action === 'api-shared-add') { await addSharedApiToProject(target.dataset.id); return; }
     if (action === 'api-shared-delete') { await deleteSharedApi(target.dataset.id); return; }
     if (action === 'api-back') { apiUI = { view: 'list' }; renderApisModal(); loadSharedApis(); return; }

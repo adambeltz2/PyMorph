@@ -105,6 +105,7 @@ def save_shared_connection(raw: dict[str, Any]) -> dict[str, Any]:
         raise ProjectError("The shared connection must be an object.")
     clean = clean_api_connection(raw)
     _check_secret_refs(clean)
+    clean["shared_id"] = ""
     payload = _read_store()
     existing: list[dict[str, Any]] = []
     for item in payload.get("connections") or []:

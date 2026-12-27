@@ -41,6 +41,7 @@ class SharedApiStoreTests(unittest.TestCase):
                 }
             )
             self.assertTrue(saved["id"].startswith("shared_"))
+            self.assertEqual(saved["shared_id"], "")
             self.assertEqual(shared_store_path().parent, self.tmp.resolve())
             self.assertEqual(get_shared_connection(saved["id"])["name"], "Orders API")
             raw_store = shared_store_path().read_text(encoding="utf-8")
@@ -66,9 +67,11 @@ class SharedApiStoreTests(unittest.TestCase):
                     "provider": "google_sheets",
                     "credentials": "${GOOGLE_SERVICE_ACCOUNT_JSON}",
                     "allow_writes": True,
+                    "shared_id": "shared_other",
                 }
             )
             self.assertEqual(google["provider"], "google_sheets")
+            self.assertEqual(google["shared_id"], "")
             self.assertEqual(google["allow_writes"], True)
             self.assertEqual(google["auth_type"], "service_account")
             self.assertEqual(len(list_shared_connections()), 2)
@@ -163,6 +166,24 @@ class SharedApiServerTests(unittest.TestCase):
         status, _error = self._post("/api/apis/shared/delete", {"id": shared_id})
         self.assertEqual(status, 404)
         self.assertEqual(self._get("/api/apis/shared")["connections"], [])
+
+
+class SharedDocsTests(unittest.TestCase):
+    def test_docs_cover_shared_flag_marker_and_update_confirm(self):
+        root = Path(__file__).resolve().parent.parent
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        tutorial = (root / "tutorial" / "PyMorph-Studio-Tutorial.md").read_text(encoding="utf-8")
+        guide = (root / "tutorial" / "Tutorial-Projects.md").read_text(encoding="utf-8")
+        changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+        roadmap = (root / "ROADMAP.md").read_text(encoding="utf-8")
+        for phrase in ("--shared", "From shared connection", "Update shared connection"):
+            self.assertIn(phrase, readme)
+            self.assertIn(phrase, tutorial)
+            self.assertIn(phrase, guide)
+            self.assertIn(phrase, changelog)
+        self.assertIn("Shared connections polish", roadmap)
+        self.assertNotIn("| 4 | Shared connections polish | 1 to 2 days | Add", roadmap)
+        self.assertIn("follow-up 4", roadmap.lower())
 
 
 if __name__ == "__main__":

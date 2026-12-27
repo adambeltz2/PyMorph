@@ -6,6 +6,7 @@
     pymorph verify               Check this install, bundle, or Docker image
     pymorph run project.pymorph  Run a project from the terminal
     pymorph connections test project.pymorph   Test the saved API connections
+    pymorph connections test --shared          Test the shared API connections
     pymorph schedule run         Run schedules without the app window
     pymorph schedule status      Show the scheduler state and next runs
     pymorph test                 Run syntax checks and the regression suite
@@ -34,6 +35,7 @@ Usage:
   pymorph verify                                        Check this install, bundle, or Docker image
   pymorph run PROJECT [--base-dir DIR] [--param NAME=VALUE]... [--json]
   pymorph connections test PROJECT [--name NAME] [--base-dir DIR] [--json]
+  pymorph connections test --shared [--name NAME] [--base-dir DIR] [--json]
   pymorph schedule run [--once] [--interval SECONDS]       Run schedules without the app
   pymorph schedule status                                  Show the scheduler state
   pymorph test                                          Run syntax checks and regression tests

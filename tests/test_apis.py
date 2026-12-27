@@ -169,6 +169,8 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(clean["timeout_seconds"], 30)
         self.assertIs(clean["verify_tls"], False)
         self.assertEqual(clean["token"], "")
+        self.assertEqual(clean["shared_id"], "")
+        self.assertEqual(clean_api_connection({"shared_id": " shared_1 "})["shared_id"], "shared_1")
         self.assertIs(clean_api_connection({"timeout_seconds": 45, "verify_tls": True})["verify_tls"], True)
 
     def test_base_url_rejects_embedded_credentials(self):

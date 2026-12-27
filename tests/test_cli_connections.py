@@ -14,6 +14,8 @@ from pathlib import Path
 from pymorph import launcher
 from pymorph.cli import connections_main
 from pymorph.projects import new_project, save_project_file
+from pymorph.shared import save_shared_connection
+from tests.support import env_overrides
 
 
 class FakeConnectionHandler(BaseHTTPRequestHandler):
@@ -155,6 +157,49 @@ class ConnectionsCliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("usage:", out.lower())
 
+    def test_shared_connections_flag(self):
+        with env_overrides(PYMORPH_DATA_DIR=str(self.tmp / "data")):
+            code, _out, err = self.run_connections(["test", "--shared"])
+            self.assertEqual(code, 2)
+            self.assertIn("no shared API connections", err)
+
+            save_shared_connection({"name": "Shared Good", "base_url": self.base + "/ok", "auth_type": "none"})
+            save_shared_connection({"name": "Shared Bad", "base_url": self.base + "/denied", "auth_type": "none"})
+
+            code, out, err = self.run_connections(["test", "--shared"])
+            self.assertEqual(code, 1)
+            self.assertEqual(err, "")
+            self.assertIn("PyMorph Studio - shared API connections", out)
+            self.assertIn("[OK] Shared Good:", out)
+            self.assertIn("[FAIL] Shared Bad:", out)
+            self.assertIn("1 OK, 1 failed.", out)
+
+            code, out, _err = self.run_connections(["test", "--shared", "--json"])
+            self.assertEqual(code, 1)
+            payload = json.loads(out)
+            self.assertIs(payload["shared"], True)
+            self.assertNotIn("project", payload)
+            self.assertIs(payload["ok"], False)
+            self.assertEqual([(item["name"], item["ok"]) for item in payload["results"]], [("Shared Good", True), ("Shared Bad", False)])
+
+            code, out, _err = self.run_connections(["test", "--shared", "--name", "shared good"])
+            self.assertEqual(code, 0)
+            self.assertIn("[OK] Shared Good:", out)
+            self.assertNotIn("Shared Bad", out)
+
+            # A project path only sets the base folder with --shared.
+            project = self.make_project([{"name": "Project Only", "base_url": self.base + "/ok", "auth_type": "none"}])
+            code, out, _err = self.run_connections(["test", str(project), "--shared", "--json", "--name", "Shared Good"])
+            self.assertEqual(code, 0)
+            payload = json.loads(out)
+            self.assertIs(payload["shared"], True)
+            self.assertEqual(payload["project"], str(project))
+            self.assertEqual([item["name"] for item in payload["results"]], ["Shared Good"])
+
+            code, _out, err = self.run_connections(["test"])
+            self.assertEqual(code, 2)
+            self.assertIn("enter a project file path, or use --shared", err)
+
     def test_launcher_dispatch_and_usage(self):
         project = self.make_project(
             [{"name": "Good API", "base_url": self.base + "/ok", "auth_type": "none"}]
@@ -170,12 +215,14 @@ class ConnectionsCliTests(unittest.TestCase):
             code = launcher.main(["--help"])
         self.assertEqual(code, 0)
         self.assertIn("pymorph connections test", out.getvalue())
+        self.assertIn("pymorph connections test --shared", out.getvalue())
 
         out = io.StringIO()
         with redirect_stdout(out):
             code = launcher.main(["connections", "test", "--help"])
         self.assertEqual(code, 0)
         self.assertIn("--name", out.getvalue())
+        self.assertIn("--shared", out.getvalue())
 
 
 if __name__ == "__main__":
