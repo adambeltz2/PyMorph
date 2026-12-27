@@ -793,6 +793,7 @@ You can also read Google Sheets and Google BigQuery through a saved API connecti
 8. Preview and Run both read the data. Google steps use only read access. Errors show the Google message without the key. **Send to API** works with REST API connections only.
 
 - **Secrets in bundles and docs.** The service account key is treated as a secret. Project bundles blank it unless it is an environment placeholder, and workflow docs do not print it.
+- **Live check:** follow [Manual Check: Google Sheets and BigQuery](Manual-Check-Google-Connectors.md) to verify both connectors with a real Google account.
 
 ## 17. Read and write Parquet files
 
