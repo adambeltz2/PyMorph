@@ -41,7 +41,7 @@ class SharedApiStoreTests(unittest.TestCase):
                 }
             )
             self.assertTrue(saved["id"].startswith("shared_"))
-            self.assertEqual(shared_store_path().parent, self.tmp)
+            self.assertEqual(shared_store_path().parent, self.tmp.resolve())
             self.assertEqual(get_shared_connection(saved["id"])["name"], "Orders API")
             raw_store = shared_store_path().read_text(encoding="utf-8")
             self.assertNotIn("plain-secret", raw_store)
