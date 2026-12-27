@@ -291,9 +291,9 @@ Run these checks in a terminal in the project folder with the virtual environmen
    [1/3] Python syntax check ... OK
    [2/3] Browser script syntax check ... OK
    [3/3] Regression tests in ...
-   Ran 551 tests in ...
-   OK (skipped=25)
-   Self-test passed. 551 tests ran.
+   Ran 567 tests in ...
+   OK (skipped=23)
+   Self-test passed. 567 tests ran.
    ```
 
    - `[2/3]` says `skipped (node is not installed)` when Node.js is not installed. That is fine; the other checks still run.

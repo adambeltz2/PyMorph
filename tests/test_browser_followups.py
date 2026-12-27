@@ -838,7 +838,7 @@ class BrowserFollowupUITests(unittest.TestCase):
         # The shared list rejects a plain token.
         page.fill("#apiToken", "patPlainSecret123")
         page.click("#apiSharedSaveBtn")
-        self.wait_text("#modalRoot .conn-test.error", "keep the Bearer token by reference")
+        self.wait_text("#modalRoot .fb-error", "keep the Bearer token by reference")
         self.assertFalse(page.evaluate("() => state.project.api_connections.some((item) => item.name === 'Team Airtable')"))
         self.close_modal()
 

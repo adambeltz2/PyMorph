@@ -6432,7 +6432,7 @@ function apiConnectionDetail(conn) {
   const provider = apiProvider(conn);
   if (provider === 'airtable') return `${API_PROVIDER_LABEL[provider]} · Personal access token`;
   if (provider !== 'rest') {
-    return `${API_PROVIDER_LABEL[provider]} · Google service account${conn.allow_writes ? ' · writes on' : ''}`;
+    return `${API_PROVIDER_LABEL[provider]} · Google service account${conn.allow_writes ? ' · writes on' : ' · read-only'}`;
   }
   const base = String(conn.base_url || 'no base URL');
   return `${base} · ${API_AUTH_LABEL[conn.auth_type] || 'No authentication'}`;
