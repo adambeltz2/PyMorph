@@ -303,7 +303,9 @@ class AppServer:
             stdout=self._log_file,
             stderr=subprocess.STDOUT,
         )
-        if not wait_for_http(self.base + "/api/health", timeout=20, process=self.process):
+        # The first import of the data libraries can be slow on macOS runners.
+        start_timeout = 90 if sys.platform == "darwin" else 20
+        if not wait_for_http(self.base + "/api/health", timeout=start_timeout, process=self.process):
             log = self.log_text()[-500:]
             self.stop()
             raise RuntimeError(f"Could not start the browser test server: {log}")
