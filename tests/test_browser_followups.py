@@ -909,6 +909,21 @@ class BrowserFollowupUITests(unittest.TestCase):
         self.wait_text("#inspectorScroll", "Preview does not send the table.")
         page.fill("#apiExportSpreadsheetId", "sheet-123")
         page.fill("#apiExportSheetRange", "WriteCheck!A:D")
+        # The append header checkbox starts off and writes include_header.
+        self.assertTrue(page.is_visible("#apiExportIncludeHeader"))
+        self.assertFalse(page.is_checked("#apiExportIncludeHeader"))
+        page.check("#apiExportIncludeHeader")
+        page.wait_for_function(
+            "() => { const step = state.project.steps.find((item) => item.type === 'api_export'); return step && step.config.include_header === true; }"
+        )
+        page.uncheck("#apiExportIncludeHeader")
+        page.wait_for_function(
+            "() => { const step = state.project.steps.find((item) => item.type === 'api_export'); return step && step.config.include_header === false; }"
+        )
+        page.check("#apiExportIncludeHeader")
+        page.wait_for_function(
+            "() => { const step = state.project.steps.find((item) => item.type === 'api_export'); return step && step.config.include_header === true; }"
+        )
         page.select_option("#apiExportWriteMode", "update")
         page.select_option("#apiExportValueInput", "user_entered")
         export_config = page.evaluate(
@@ -919,6 +934,7 @@ class BrowserFollowupUITests(unittest.TestCase):
         self.assertEqual(export_config.get("range"), "WriteCheck!A:D")
         self.assertEqual(export_config.get("write_mode"), "update")
         self.assertEqual(export_config.get("value_input"), "user_entered")
+        self.assertTrue(export_config.get("include_header"))
 
         with page.expect_response(lambda r: "/api/project/save" in r.url and r.request.method == "POST") as save_info:
             page.click("#saveBtn")
@@ -931,6 +947,7 @@ class BrowserFollowupUITests(unittest.TestCase):
         export_step = next(item for item in saved["steps"] if item["type"] == "api_export")
         self.assertEqual(export_step["config"]["write_mode"], "update")
         self.assertEqual(export_step["config"]["value_input"], "user_entered")
+        self.assertTrue(export_step["config"]["include_header"])
 
         # Clean up the shared entry so other tests in this class start clean.
         page.evaluate(

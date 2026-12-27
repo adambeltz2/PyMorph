@@ -38,11 +38,13 @@ from .google import (
     GOOGLE_PROVIDERS,
     bigquery_error_message,
     bigquery_insert_error_message,
+    bigquery_insert_id,
     bigquery_to_table,
     bigquery_write_table,
     google_access_token,
     google_base_url,
     load_service_account,
+    sheet_include_header,
     sheet_range,
     sheet_value_input,
     sheet_value_render,
@@ -1534,6 +1536,7 @@ def _plan_google_export(connection: dict[str, Any], config: dict[str, Any], base
         value_range = sheet_range(raw_range)
         mode = sheet_write_mode(config.get("write_mode"))
         sheet_value_input(config.get("value_input"))
+        sheet_include_header(config.get("include_header"))
         safe_url = f"{base}/v4/spreadsheets/{quote(sheet, safe='')}/values/{quote(value_range, safe='')}"
         if mode == "append":
             return "POST", safe_url + ":append"
@@ -1616,8 +1619,9 @@ def _send_google_table(
     if provider == "google_sheets":
         mode = sheet_write_mode(config.get("write_mode"))
         value_input = sheet_value_input(config.get("value_input"))
+        include_header = mode == "append" and sheet_include_header(config.get("include_header"))
         values = [["" if cell is None else json_safe(cell) for cell in row] for row in table.rows]
-        if mode == "update":
+        if mode == "update" or include_header:
             values = [list(table.columns)] + values
         if not values:
             raise StepError("There are no rows to send to Google Sheets.")
@@ -1642,10 +1646,12 @@ def _send_google_table(
         return method, safe_url, len(table.rows)
     if not table.rows:
         raise StepError("There are no rows to send to BigQuery.")
-    records = [
-        {"json": {str(column): json_safe(value) for column, value in zip(table.columns, row)}}
-        for row in table.rows
-    ]
+    target = bigquery_write_table(str(config.get("table") or "").strip(), config.get("project"), account.get("project_id"))
+    table_path = f"{target['project']}.{target['dataset']}.{target['table']}"
+    records = []
+    for index, row in enumerate(table.rows):
+        record = {str(column): json_safe(value) for column, value in zip(table.columns, row)}
+        records.append({"insertId": bigquery_insert_id(table_path, index, record), "json": record})
     try:
         body = json.dumps(
             {"rows": records}, ensure_ascii=False, allow_nan=False, separators=(",", ":")

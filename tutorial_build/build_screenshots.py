@@ -7,6 +7,7 @@ Requirements:
 
 Usage:
     .venv/bin/python tutorial_build/build_screenshots.py
+    .venv/bin/python tutorial_build/build_screenshots.py --only 18-send-to-google-sheets.jpg
 
 The script starts a temporary copy of PyMorph Studio and local fake Google and
 Airtable servers. It captures the 11 walkthrough screenshots and the 0.6.0
@@ -15,6 +16,7 @@ connection screenshots, then saves them as 1600 x 800 JPEG files.
 
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import sys
@@ -32,9 +34,12 @@ for entry in (str(ROOT), str(HERE)):
 import build_clips as bc  # noqa: E402
 
 OUT = ROOT / "tutorial" / "images"
+ONLY: set[str] = set()
 
 
 def snap(page, name: str, *, flow: bool = True) -> None:
+    if ONLY and name not in ONLY:
+        return
     if flow:
         page.evaluate(
             "() => { const card = document.querySelector('.flow-card.is-selected'); "
@@ -206,7 +211,17 @@ def capture_connections(page) -> None:
     snap(page, "19-send-to-bigquery.jpg")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Capture the tutorial screenshots.")
+    parser.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Save only this screenshot file name. Repeat the flag for more names.",
+    )
+    args = parser.parse_args(argv)
+    ONLY.update(args.only)
     try:
         from playwright.sync_api import sync_playwright
     except Exception:

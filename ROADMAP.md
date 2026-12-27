@@ -146,18 +146,19 @@ These are the next tasks after the 0.6.0 work, in order. Start at the top unless
 | --- | --- | --- | --- |
 | 1 | Refresh tutorial screenshots and clips for 0.6.0 | 0.5 to 1 day | Done (27 December 2026): 11 walkthrough screenshots refreshed, 8 connection screenshots added, clips 01 to 05 re-recorded, new `06_api_connections.mp4`, and tutorial text updated for the new connection controls. Assets were built with `tutorial_build/build_screenshots.py` and `tutorial_build/build_clips.py`; frames were checked by eye. |
 | 2 | Complete the manual checks in **Your list** | Your time | Live Google reads and writes (items 4 and 7), Airtable (item 8), email and scheduler alerts (item 6), and signing secrets (item 3). Then tag and publish `v0.6.0` and run the Release workflow. |
-| 3 | Harden Google and BigQuery writes | 1 to 2 days | Add BigQuery `insertId` per row so a retry after a timeout does not add duplicates, add an optional `include_header` setting for Sheets append, and test the combine of Check data before Send to API. |
+| 3 | Harden Google and BigQuery writes | 1 to 2 days | Done (27 December 2026): each BigQuery row gets a stable `insertId` made from the target table, row number, and row values, so a retry does not add duplicates. Sheets append has an **Include column header row when appending** setting, off by default. Tests cover a retry after HTTP 503, the header row, and **Check data** before **Send to API** (a failed check skips the write). Docs, changelog, and helper tests are updated. The docs note that BigQuery keeps insert IDs for a short dedupe window only, so a repeated run in that window can have identical rows dropped. Screenshot 18 is refreshed with the append header checkbox, and the browser test checks that checkbox. |
 | 4 | Shared connections polish | 1 to 2 days | Add a shared flag to the CLI (`pymorph connections test --shared`), show which project connections came from a shared copy, and let users update a shared connection from the editor with a clear confirm. |
 | 5 | Sample read and test for REST connections | 2 to 3 days | Test connection sends GET to the base URL only. Add an optional sample request built from a Load from API step for REST too, and show the first rows in the editor. |
 | 6 | More connectors and writes | 4 to 7 days | Add Notion reads or Airtable writes after the live Airtable check passes. Each provider needs sign-in, mock tests, docs, and a live check in **Your list**. |
 
 ### Next pick
 
-Follow-up 1 (refresh tutorial screenshots and clips) is done. Next is **Your list** when the accounts and certificates are ready. Follow-up 3 is the safest agent-only code task after that.
+Follow-up 1 (refresh tutorial screenshots and clips) and follow-up 3 (harden Google and BigQuery writes) are done. Next is **Your list** when the accounts and certificates are ready, or follow-up 4 (shared connections polish) as the next agent-only code task.
 
 ## Completed in 0.6.0
 
 - Google write support in Send to API: **Allow writes** (off by default), Sheets append and range update, BigQuery insertAll, read and write scopes.
+- Google write hardening: stable BigQuery `insertId` per row for retries, optional column header row for Sheets append, and tests for **Check data** before **Send to API**.
 - Connection test with sample read (`POST /api/apis/sample`) and sheet, dataset, and table pickers (`POST /api/apis/picker`).
 - Shared API connections in the app data folder, with secret references only.
 - `pymorph connections test PROJECT` on the command line.

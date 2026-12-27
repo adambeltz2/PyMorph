@@ -418,6 +418,20 @@ def sheet_value_input(raw: Any) -> str:
     raise StepError("Choose Raw or User-entered values for Google Sheets writes.")
 
 
+def sheet_include_header(raw: Any) -> bool:
+    """Return whether a Google Sheets append write puts the column header row first."""
+    if raw is None:
+        return False
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if text in ("", "0", "false", "no", "off"):
+        return False
+    if text in ("1", "true", "yes", "on"):
+        return True
+    raise StepError("Choose on or off for Include column header row when appending.")
+
+
 def bigquery_write_table(raw_table: Any, project: Any, account_project: Any) -> dict[str, str]:
     """Parse a BigQuery target table (dataset.table or project.dataset.table)."""
     text = str(raw_table or "").strip().strip("`")
@@ -444,6 +458,18 @@ def bigquery_write_table(raw_table: Any, project: Any, account_project: Any) -> 
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,1023}", table):
         raise StepError("The BigQuery table name has characters that are not allowed.")
     return {"project": chosen_project, "dataset": dataset, "table": table}
+
+
+def bigquery_insert_id(table_path: str, index: int, record: dict[str, Any]) -> str:
+    """Return a stable insertId for one BigQuery row so a retry does not add it twice."""
+    raw = json.dumps(
+        {"table": table_path, "index": index, "row": record},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return "pymorph-" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
 
 def _sheet_cell(value: Any, formatted: bool) -> Any:

@@ -1000,18 +1000,20 @@ A **Send to API** step also accepts a Google Sheets or Google BigQuery connectio
 
 1. Edit the Google connection in **APIs** and tick **Allow writes**. Click **Test connection**: the message shows the write scope.
 2. Add or select a **Send to API** step and choose the Google connection. Google connections with Allow writes off are marked read-only.
-3. For **Google Sheets**, enter the **Spreadsheet ID or URL** and the **Range**. Choose **Append rows** to add rows after the last row in the range (for example `Orders!A:D`), or **Update range** to write the column header row first and then the rows into the range (for example `Orders!A1:D`). Choose **Raw values** or **User-entered values** (formulas and formats).
+3. For **Google Sheets**, enter the **Spreadsheet ID or URL** and the **Range**. Choose **Append rows** to add rows after the last row in the range (for example `Orders!A:D`), or **Update range** to write the column header row first and then the rows into the range (for example `Orders!A1:D`). Tick **Include column header row when appending** to write the column header row first on an append; it is off by default. Choose **Raw values** or **User-entered values** (formulas and formats).
 
 ![Send to Google Sheets step with Append rows](images/18-send-to-google-sheets.jpg)
 
-4. For **Google BigQuery**, enter an optional **Project ID** and the **Dataset and table** as `dataset.table` or `project.dataset.table`. The table must already exist and the service account needs insert access (for example the **BigQuery Data Editor** role).
+4. For **Google BigQuery**, enter an optional **Project ID** and the **Dataset and table** as `dataset.table` or `project.dataset.table`. The table must already exist and the service account needs insert access (for example the **BigQuery Data Editor** role). Each row is sent with a stable `insertId` made from the target table, the row number, and the row values, so a retry does not add the same row twice. BigQuery keeps these IDs for a short dedupe window only; see the notes below.
 
 ![Send to BigQuery step with Dataset and table](images/19-send-to-bigquery.jpg)
 
 5. Set **Timeout (seconds)**, **Retries**, and **Retry backoff (seconds)** as needed, then check the preview. Press **Run** to send the rows. The result shows the rows sent.
 
 - **Scopes:** reads use the Google read-only scope. Writes use the Google Sheets `spreadsheets` scope or the BigQuery `bigquery.insertdata` scope. The access token and service account key stay out of errors, history, workflow docs, and bundles.
-- **Empty tables:** appending with no rows or inserting no rows into BigQuery stops with a clear error. Updating a Sheets range with an empty table writes only the column header row.
+- **Empty tables:** appending with no rows or inserting no rows into BigQuery stops with a clear error, unless **Include column header row when appending** is on: then an empty append writes only the column header row and sends 0 rows. Updating a Sheets range with an empty table writes only the column header row.
+- **Retries and duplicates:** each BigQuery row carries a stable `insertId`. A retry after a timeout or an HTTP 429/5xx error sends the same `insertId`, so BigQuery can drop the duplicate row. BigQuery keeps these IDs for a short dedupe window only: a retry or a repeated run in that window can have identical rows dropped as duplicates. After the window, a repeated run adds the same rows again.
+- **Check data first:** add a **Check data** step before **Send to API**. If a check fails, PyMorph skips the send step and writes no rows.
 - **Airtable** connections are read-only. Choose a REST or Google connection for **Send to API**.
 
 ## 26. Keep secrets in a `.env` file

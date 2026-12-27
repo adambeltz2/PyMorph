@@ -31,6 +31,7 @@ from pymorph.bundles import export_project_bundle
 from pymorph.docs_export import workflow_markdown
 from pymorph.google import (
     SHA256_DIGEST_INFO,
+    bigquery_insert_id,
     bigquery_to_table,
     build_service_account_jwt,
     clear_token_cache,
@@ -42,7 +43,7 @@ from pymorph.google import (
 from pymorph.projects import load_project_file, new_project, normalize_project, save_project_file
 from pymorph.runner import run_project
 from pymorph.table import ProjectError, StepError, Table
-from tests.support import env_overrides
+from tests.support import ROOT, env_overrides
 
 TEST_PRIVATE_KEY = """-----BEGIN PRIVATE KEY-----
 MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQDLb5NwSUhfGO2M
@@ -175,6 +176,12 @@ class FakeGoogleHandler(BaseHTTPRequestHandler):
             if table == "denied":
                 self._send(403, {"error": {"code": 403, "message": "Access denied"}})
                 return
+            if table == "flaky":
+                count = self.__class__.write_attempts.get("bq-flaky", 0) + 1
+                self.__class__.write_attempts["bq-flaky"] = count
+                if count == 1:
+                    self._send(503, {"error": {"code": 503, "message": "Backend unavailable"}})
+                    return
             if table == "reject":
                 self._send(
                     200,
@@ -949,8 +956,11 @@ class GoogleConnectorTests(unittest.TestCase):
             ({"spreadsheet_id": "sheet123"}, "Enter the Google Sheet range"),
             ({**config, "write_mode": "merge"}, "Append rows or Update range"),
             ({**config, "value_input": "html"}, "Raw or User-entered"),
+            ({**config, "include_header": "maybe"}, "Include column header row when appending"),
             ({"spreadsheet_id": "sheet123", "range": "A1:D", "retries": 9}, "Request retries"),
         ]
+        method, _safe = plan_api_export(sheets, {**config, "include_header": True})
+        self.assertEqual(method, "POST")
         for overrides, message in cases:
             with self.subTest(config=overrides):
                 with self.assertRaisesRegex(StepError, message):
@@ -1009,6 +1019,26 @@ class GoogleConnectorTests(unittest.TestCase):
         # The write token is cached between sends.
         self.assertEqual(len(self.hits("/token")), 1)
 
+        # Append can write the column header row first; off is the default.
+        method, _safe, count = send_api_table(
+            conn, {"spreadsheet_id": "sheet123", "range": "Sheet2!A:D", "include_header": True}, table, sleep=self.sleep
+        )
+        self.assertEqual((method, count), ("POST", 2))
+        hit = self.hits("/v4/spreadsheets/")[-1]
+        self.assertEqual(
+            json.loads(hit["body"])["values"],
+            [["id", "name", "amount", "active"], [1, "Ann", 10.5, True], [2, "Bob", "", False]],
+        )
+        _method, _safe, header_append = send_api_table(
+            conn,
+            {"spreadsheet_id": "sheet123", "range": "Sheet2!A:D", "include_header": "true"},
+            Table(["id", "name"], []),
+            sleep=self.sleep,
+        )
+        self.assertEqual(header_append, 0)
+        hit = self.hits("/v4/spreadsheets/")[-1]
+        self.assertEqual(json.loads(hit["body"])["values"], [["id", "name"]])
+
         with self.assertRaisesRegex(StepError, "There are no rows to send to Google Sheets"):
             send_api_table(conn, {"spreadsheet_id": "sheet123", "range": "Sheet2!A:D"}, Table(["id"], []))
         _method, _safe, header_only = send_api_table(
@@ -1041,15 +1071,41 @@ class GoogleConnectorTests(unittest.TestCase):
         self.assertEqual((method, count), ("POST", 2))
         self.assertTrue(safe.endswith("/bigquery/v2/projects/key-proj/datasets/sales/tables/orders/insertAll"))
         hit = self.hits("/insertAll")[-1]
+        rows = json.loads(hit["body"])["rows"]
         self.assertEqual(
-            json.loads(hit["body"]),
-            {
-                "rows": [
-                    {"json": {"id": 1, "name": "Ann", "active": True}},
-                    {"json": {"id": 2, "name": "Bob", "active": False}},
-                ]
-            },
+            [row["json"] for row in rows],
+            [{"id": 1, "name": "Ann", "active": True}, {"id": 2, "name": "Bob", "active": False}],
         )
+        ids = [row["insertId"] for row in rows]
+        self.assertEqual(len(set(ids)), 2)
+        for value in ids:
+            self.assertTrue(value.startswith("pymorph-"))
+            self.assertLessEqual(len(value), 128)
+        # The same table, row number, and values give the same insertId on a later send.
+        send_api_table(conn, {"table": "sales.orders"}, table, sleep=self.sleep)
+        again = json.loads(self.hits("/insertAll")[-1]["body"])["rows"]
+        self.assertEqual([row["insertId"] for row in again], ids)
+        # A retry after HTTP 503 repeats the same insertId, so BigQuery can drop the duplicate.
+        self.assertEqual(
+            bigquery_insert_id("p.s.t", 0, {"b": 2, "a": 1}),
+            bigquery_insert_id("p.s.t", 0, {"a": 1, "b": 2}),
+        )
+        self.assertNotEqual(
+            bigquery_insert_id("p.s.t", 0, {"a": 1}),
+            bigquery_insert_id("p.s.t", 1, {"a": 1}),
+        )
+        self.assertNotEqual(
+            bigquery_insert_id("p.s.t", 0, {"a": 1}),
+            bigquery_insert_id("p.s.other", 0, {"a": 1}),
+        )
+        FakeGoogleHandler.write_attempts.clear()
+        flaky = send_api_table(
+            conn, {"table": "sales.flaky", "retries": 1}, table, sleep=self.sleep
+        )
+        self.assertEqual(flaky, ("POST", safe.replace("/orders/insertAll", "/flaky/insertAll"), 2))
+        flaky_hits = self.hits("/flaky/insertAll")
+        self.assertEqual(len(flaky_hits), 2)
+        self.assertEqual(json.loads(flaky_hits[0]["body"]), json.loads(flaky_hits[1]["body"]))
         assertion = parse_qs(self.hits("/token")[-1]["body"])["assertion"][0]
         claims = json.loads(base64.urlsafe_b64decode(assertion.split(".")[1] + "=="))
         self.assertEqual(claims["scope"], "https://www.googleapis.com/auth/bigquery.insertdata")
@@ -1060,6 +1116,86 @@ class GoogleConnectorTests(unittest.TestCase):
         self.assertNotIn("test-access-token", str(caught.exception))
         with self.assertRaisesRegex(StepError, "There are no rows to send to BigQuery"):
             send_api_table(conn, {"table": "sales.orders"}, Table(["id"], []))
+
+    def test_check_data_before_send_blocks_bad_rows_and_sends_good_rows(self):
+        (self.tmp / "good.csv").write_text("id,name\n1,Ann\n2,Bob\n", encoding="utf-8")
+        (self.tmp / "bad.csv").write_text("id,name\n1,Ann\n2,\n", encoding="utf-8")
+
+        def project_for(path: str) -> dict:
+            return normalize_project(
+                {
+                    "name": "Checked send",
+                    "api_connections": [
+                        {
+                            "name": "Warehouse",
+                            "provider": "bigquery",
+                            "base_url": self.base,
+                            "credentials": self.credentials(),
+                            "allow_writes": True,
+                        }
+                    ],
+                    "steps": [
+                        {"id": "src", "type": "source", "name": "Rows", "config": {"path": path}},
+                        {
+                            "id": "chk",
+                            "type": "check",
+                            "name": "Check rows",
+                            "config": {
+                                "checks": [
+                                    {"type": "no_empty", "column": "name"},
+                                    {"type": "unique", "columns": ["id"]},
+                                ]
+                            },
+                        },
+                        {
+                            "id": "send",
+                            "type": "api_export",
+                            "name": "Send rows",
+                            "config": {"connection": "api_conn_1", "table": "sales.orders"},
+                        },
+                    ],
+                }
+            )
+
+        FakeGoogleHandler.hits.clear()
+        clear_token_cache()
+        preview = run_project(project_for("bad.csv"), str(self.tmp), execute_exports=False)
+        self.assertFalse(preview["ok"])
+        self.assertIn("Check failed: column 'name' has 1 empty value", preview["results"][1]["error"])
+        self.assertEqual(preview["results"][2]["status"], "error")
+        self.assertIn("Skipped because 'Check rows' has an error.", preview["results"][2]["error"])
+        bad_run = run_project(project_for("bad.csv"), str(self.tmp), execute_exports=True)
+        self.assertFalse(bad_run["ok"])
+        self.assertEqual(bad_run["exported"], [])
+        self.assertEqual(self.hits("/insertAll"), [])
+
+        good_run = run_project(project_for("good.csv"), str(self.tmp), execute_exports=True)
+        self.assertTrue(good_run["ok"], good_run)
+        self.assertEqual(good_run["results"][1]["status"], "ok")
+        self.assertTrue(good_run["results"][2]["exported"])
+        self.assertEqual(good_run["results"][2]["export_rows"], 2)
+        hit = self.hits("/insertAll")[-1]
+        rows = json.loads(hit["body"])["rows"]
+        self.assertEqual(
+            [row["json"] for row in rows],
+            [{"id": 1, "name": "Ann"}, {"id": 2, "name": "Bob"}],
+        )
+
+    def test_docs_and_ui_cover_insert_ids_and_append_header(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        tutorial = (ROOT / "tutorial" / "PyMorph-Studio-Tutorial.md").read_text(encoding="utf-8")
+        guide = (ROOT / "tutorial" / "Tutorial-Projects.md").read_text(encoding="utf-8")
+        app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ("insertId", "Allow writes"):
+            self.assertIn(token, readme, f"README.md is missing {token}")
+            self.assertIn(token, tutorial, f"Tutorial is missing {token}")
+            self.assertIn(token, guide, f"Tutorial projects guide is missing {token}")
+        self.assertIn("Include column header row when appending", tutorial)
+        for text in (readme, tutorial, guide):
+            self.assertIn("short dedupe window", text)
+        self.assertIn("apiExportIncludeHeader", app)
+        self.assertIn("Include column header row when appending", app)
+        self.assertIn("stable insertId", app)
 
     def test_picker_helpers_list_sheet_tabs_and_bigquery_tables(self):
         sheets = self.connection("google_sheets")

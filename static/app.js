@@ -3512,6 +3512,7 @@ STEP_RENDERERS.api_export = {
       html += fieldHtml('Range', `<input id="apiExportSheetRange" class="text-input" value="${esc(config.range || '')}" placeholder="Sheet2!A:D" autocomplete="off" spellcheck="false">`, 'The target range. For append, use the table range such as <code>Sheet2!A:D</code>. For update, include the header row such as <code>Sheet2!A1:D</code>.');
       html += fieldHtml('Write mode', selectHtml('apiExportWriteMode', [{ value: 'append', label: 'Append rows' }, { value: 'update', label: 'Update range' }], config.write_mode || 'append'));
       html += fieldHtml('Values', selectHtml('apiExportValueInput', [{ value: 'raw', label: 'Raw values' }, { value: 'user_entered', label: 'User-entered values (formulas and formats)' }], config.value_input || 'raw'));
+      html += `<div class="form-block"><label class="check-line"><input type="checkbox" id="apiExportIncludeHeader" class="chk" ${config.include_header ? 'checked' : ''}><span>Include column header row when appending</span></label><p class="field-hint">Off by default. Turn it on when the target sheet has no header row yet. Update range always writes the header row first.</p></div>`;
       html += '<div class="form-section-row"><span class="form-section-title">Request controls</span></div>';
       html += `<div class="field-row">${fieldHtml('Timeout (seconds)', `<input id="apiExportTimeout" class="text-input" type="number" min="1" max="120" step="1" value="${esc(config.timeout ?? '')}" placeholder="Connection default" autocomplete="off">`)}${fieldHtml('Retries', `<input id="apiExportRetries" class="text-input" type="number" min="0" max="5" step="1" value="${esc(config.retries ?? 0)}" autocomplete="off">`)}</div>`;
       html += fieldHtml('Retry backoff (seconds)', `<input id="apiExportRetryBackoff" class="text-input" type="number" min="0" max="10" step="0.1" value="${esc(config.retry_backoff ?? 0.5)}" autocomplete="off">`, 'Retries apply to HTTP 429, 500, 502, 503, and 504 and to connection timeouts. The wait doubles after each try.');
@@ -3519,7 +3520,7 @@ STEP_RENDERERS.api_export = {
       return html;
     }
     if (provider === 'bigquery') {
-      html += callout('<strong>Preview does not send the table.</strong> Press Run to insert the rows shown above into BigQuery with insertAll.', 'warn', 'alert');
+      html += callout('<strong>Preview does not send the table.</strong> Press Run to insert the rows shown above into BigQuery with insertAll. Each row gets a stable insertId, so a retry does not add the same row twice. BigQuery keeps these IDs for a short dedupe window only, so a repeated run in that window can have identical rows dropped.', 'warn', 'alert');
       html += fieldHtml('Project ID (optional)', `<input id="apiExportBigProject" class="text-input" value="${esc(config.project || '')}" placeholder="my-project" autocomplete="off" spellcheck="false">`, 'Used when the table path has two parts. Leave blank to use the <code>project_id</code> from the service account key.');
       html += fieldHtml('Dataset and table', `<input id="apiExportBigTable" class="text-input" value="${esc(config.table || '')}" placeholder="sales.orders" autocomplete="off" spellcheck="false">`, 'Use <code>dataset.table</code> or <code>project.dataset.table</code>. The table must already exist and the service account needs insert access.');
       html += '<div class="form-section-row"><span class="form-section-title">Request controls</span></div>';
@@ -3597,6 +3598,7 @@ STEP_RENDERERS.api_export = {
     bindExportText('apiExportBigTable', 'table');
     on('apiExportWriteMode', 'change', (event) => { config.write_mode = event.target.value; markDirty(); renderFlow(false); schedulePreview(70); });
     on('apiExportValueInput', 'change', (event) => { config.value_input = event.target.value; markDirty(); schedulePreview(70); });
+    on('apiExportIncludeHeader', 'change', (event) => { config.include_header = event.target.checked; markDirty(); schedulePreview(70); });
   }
 };
 
