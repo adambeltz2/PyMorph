@@ -131,7 +131,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.6.0` (the version can be newer).
 - `pymorph` starts the app. It prints `PyMorph Studio is running.` and `Open http://127.0.0.1:3000 in your browser.` and opens the default browser. If the browser does not open, open `http://127.0.0.1:3000` yourself.
 - Press Ctrl+C in the terminal to stop the app.
 - If `pymorph` is not found, the environment is not active. Activate it again, or run the command by its path: `.\.venv\Scripts\pymorph.exe`.
@@ -189,7 +189,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.6.0` (the version can be newer).
 - `pymorph` starts the app and opens your default browser on `http://127.0.0.1:3000`. If the browser does not open, open that address yourself.
 - Press Ctrl+C in Terminal to stop the app.
 - If `pymorph` is not found, activate the environment again, or run `./.venv/bin/pymorph`.
@@ -280,7 +280,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.6.0` (the version can be newer).
 - `pymorph` starts the app on `http://127.0.0.1:3000` and opens the default browser when a desktop display is available. On a computer without a desktop, run `pymorph --no-browser` and open `http://127.0.0.1:3000` from a browser on the same machine.
 - Press Ctrl+C in the terminal to stop the app.
 - If `pymorph` is not found, activate the environment again, or run `./.venv/bin/pymorph`.
@@ -306,7 +306,7 @@ Run these checks in a terminal in the project folder with the virtual environmen
    pymorph --version
    ```
 
-   It prints `PyMorph Studio 0.5.0` (the version can be newer). If the command is not found, activate the virtual environment, or use `.\.venv\Scripts\pymorph.exe` on Windows or `./.venv/bin/pymorph` on macOS and Linux.
+   It prints `PyMorph Studio 0.6.0` (the version can be newer). If the command is not found, activate the virtual environment, or use `.\.venv\Scripts\pymorph.exe` on Windows or `./.venv/bin/pymorph` on macOS and Linux.
 
 2. Check the environment:
 
@@ -339,9 +339,9 @@ Run these checks in a terminal in the project folder with the virtual environmen
    [1/3] Python syntax check ... OK
    [2/3] Browser script syntax check ... OK
    [3/3] Regression tests in ...
-   Ran 491 tests in ...
-   OK (skipped=3)
-   Self-test passed. 491 tests ran.
+   Ran 551 tests in ...
+   OK (skipped=25)
+   Self-test passed. 551 tests ran.
    ```
 
    - `[2/3]` says `skipped (node is not installed)` when Node.js is not installed. That is fine; the other checks still run.
@@ -779,21 +779,40 @@ Use **Load from API** to call a web service and turn its response into rows. The
 
 ### Google Sheets and BigQuery connections
 
-You can also read Google Sheets and Google BigQuery through a saved API connection. Both use a Google service account with read-only access. No extra packages are needed.
+You can read Google Sheets and Google BigQuery through a saved API connection. Both use a Google service account with read-only access by default. No extra packages are needed.
 
 1. In the Google Cloud console, create a service account and a JSON key for it. Enable the Google Sheets API or the BigQuery API for the project.
 2. Share the Google Sheet with the service account email (Viewer is enough), or give the service account a BigQuery role that can read the data.
 3. In **APIs → New API connection**, choose **Connector**: **Google Sheets** or **Google BigQuery**.
 4. Paste the service account key JSON in **Service account key JSON**. To keep the key out of the project file, enter `${GOOGLE_SERVICE_ACCOUNT_JSON}` (or another name) and set that variable to the key JSON or to a path such as `keys/service-account.json`. Keep the key file out of shared folders.
 5. Leave **API base URL** blank for Google. Set it only for a proxy or a local test server.
-6. Click **Test connection**. PyMorph signs in with the service account and shows the read-only scope. The access token stays in memory and is reused until shortly before it expires.
+6. Click **Test connection**. PyMorph signs in with the service account and shows the read-only scope, or the write scope when **Allow writes** is on. The access token stays in memory and is reused until shortly before it expires.
 7. Add a **Load from API** step and choose the connection:
    - **Google Sheets:** enter the **Spreadsheet ID or URL** and a **Range** such as `Sheet1!A1:E`. Leave the range blank to read `A:Z` on the first sheet. The first row becomes the column names. Choose **Unformatted values** to keep numbers and true/false, or **Formatted text** to read values as shown in the sheet.
    - **Google BigQuery:** enter the **Project ID** (leave it blank to use `project_id` from the key), a standard **SQL query**, an optional **Location** such as `US` or `EU`, and **Max rows** (default 10000, up to 1000000). Reading stops at Max rows and shows a warning when more rows exist. Rows are read in pages from BigQuery.
-8. Preview and Run both read the data. Google steps use only read access. Errors show the Google message without the key. **Send to API** works with REST API connections only.
+8. Preview and Run both read the data. Errors show the Google message without the key.
+9. Use **Test with sample read** in the step to read the current settings and see the columns and row count (up to 5 rows). For Google Sheets, click **Load sheet names** and click a tab to fill the range. For BigQuery, click **Load datasets**, click a dataset, then click **Load tables** and click a table to fill a starter SQL query.
+
+**Write to Google Sheets or BigQuery.** Google connections are read-only by default. To send rows from a **Send to API** step, edit the connection and turn on **Allow writes**. The connection then asks Google for the write scope instead of the read-only scope. Preview still never writes; press **Run** to append or update a Sheets range or insert BigQuery rows. The key and access token stay out of errors, workflow docs, history, and bundles. See section 25.
 
 - **Secrets in bundles and docs.** The service account key is treated as a secret. Project bundles blank it unless it is an environment placeholder, and workflow docs do not print it.
 - **Live check:** follow [Manual Check: Google Sheets and BigQuery](Manual-Check-Google-Connectors.md) to verify both connectors with a real Google account.
+
+### Airtable connections
+
+You can read Airtable records with a personal access token. No extra packages are needed.
+
+1. In Airtable, create a personal access token with the `data.records:read` scope on the base you want to read. Copy the token.
+2. In **APIs → New API connection**, choose **Connector**: **Airtable**, and paste the token in **Personal access token**. To keep it out of the project file, enter `${AIRTABLE_TOKEN}` and set it in your environment or `.env` file.
+3. Click **Test connection**. PyMorph checks the token with Airtable.
+4. Add a **Load from API** step and choose the connection. Enter the **Base ID or URL** (for example `appAbC123` or the full Airtable URL), the **Table name or ID**, an optional **View**, and **Max rows** (default 1000). If the URL includes a table ID and **Table** is blank, that table is used. Nested fields are stored as compact JSON text.
+5. Preview and Run both read records. Reading stops at **Max rows** with a warning when more rows exist. The connection is read-only; **Send to API** does not send to Airtable.
+
+### Shared API connections across projects
+
+- In the connection editor, click **Save to shared list** to save a connection in `.pymorph_data/api_connections.json` in the app data folder. Shared connections appear under **Shared connections** in the **API connections** dialog in every project.
+- Click **Add to project** next to a shared connection to add a copy to the open project. Edits to the project copy do not change the shared copy. To update a shared connection, open the editor, make the change, and click **Save to shared list** again; a shared connection with the same name and connector is updated.
+- Shared connections must keep sign-in secrets as references: use `${API_TOKEN}`, `${secret:NAME}`, or `${GOOGLE_SERVICE_ACCOUNT_JSON}`. A plain token, password, API key header value, or service account key is rejected with a clear message, so the shared file never holds a secret.
 
 ## 17. Read and write Parquet files
 
@@ -833,6 +852,13 @@ The output lists each step with `OK` or `ERROR`, the row and column counts, and 
 | `2` | The project file or base folder could not be loaded. |
 
 Add `--json` to print the whole run result as JSON, with the same fields as the browser preview: results, rows, warnings, column statistics, and exported items.
+
+**Check API connections before a run.** `pymorph connections test PROJECT` tests every saved API connection in a project and prints `OK` or `FAIL` with the message. Use `--name NAME` to test one connection, `--base-dir DIR` for `.env` files and key paths, and `--json` for JSON output. The exit code is 0 when every connection works, 1 when one fails, and 2 for a bad project or option.
+
+```bash
+pymorph connections test projects/sales.pymorph
+pymorph connections test projects/sales.pymorph --name "Orders API" --json
+```
 
 > [!NOTE]
 > The CLI uses a preview limit of 10 rows in the JSON output, but always reads and exports every row. It also reads `.env` files in the project folder.
@@ -935,7 +961,7 @@ A blank or empty value becomes a column named `(empty)`. When two values make th
 
 ## 25. Send a table to an API
 
-Use **Send to API** to send the rows of the previous step to a web service as JSON. The step is an output, like **Export a file**. It sits at the end of the workflow.
+Use **Send to API** to send the rows of the previous step to a web service as JSON, or to write rows to Google Sheets or Google BigQuery. The step is an output, like **Export a file**. It sits at the end of the workflow.
 
 1. Select the last step and click **Add step**, then choose **Send to API**. If the project has no API connection yet, the API connection window opens first.
 2. Choose a saved **Connection** and a **Method**: **POST** to send new data, **PUT** to replace data, or **PATCH** to update data. GET and DELETE are not available for sending.
@@ -947,6 +973,20 @@ Use **Send to API** to send the rows of the previous step to a web service as JS
 - **JSON values.** Numbers stay numbers, `true`/`false` stay booleans, and empty values become `null`. Dates and other values are sent as text.
 - **Errors.** A failed request shows the HTTP status, the URL without query parameters, and a short excerpt of the response. A missing connection or a bad method is shown before any request is sent.
 - **Secrets.** The connection token, headers, and parameter values can use `${NAME}` references from the environment or a `.env` file. See section 26.
+
+### Send to Google Sheets or BigQuery
+
+A **Send to API** step also accepts a Google Sheets or Google BigQuery connection when **Allow writes** is on. Preview never sends; only **Run**, the command line, or a scheduled run writes.
+
+1. Edit the Google connection in **APIs** and tick **Allow writes**. Click **Test connection**: the message shows the write scope.
+2. Add or select a **Send to API** step and choose the Google connection. Google connections with Allow writes off are marked read-only.
+3. For **Google Sheets**, enter the **Spreadsheet ID or URL** and the **Range**. Choose **Append rows** to add rows after the last row in the range (for example `Orders!A:D`), or **Update range** to write the column header row first and then the rows into the range (for example `Orders!A1:D`). Choose **Raw values** or **User-entered values** (formulas and formats).
+4. For **Google BigQuery**, enter an optional **Project ID** and the **Dataset and table** as `dataset.table` or `project.dataset.table`. The table must already exist and the service account needs insert access (for example the **BigQuery Data Editor** role).
+5. Set **Timeout (seconds)**, **Retries**, and **Retry backoff (seconds)** as needed, then check the preview. Press **Run** to send the rows. The result shows the rows sent.
+
+- **Scopes:** reads use the Google read-only scope. Writes use the Google Sheets `spreadsheets` scope or the BigQuery `bigquery.insertdata` scope. The access token and service account key stay out of errors, history, workflow docs, and bundles.
+- **Empty tables:** appending with no rows or inserting no rows into BigQuery stops with a clear error. Updating a Sheets range with an empty table writes only the column header row.
+- **Airtable** connections are read-only. Choose a REST or Google connection for **Send to API**.
 
 ## 26. Keep secrets in a `.env` file
 
@@ -1168,7 +1208,7 @@ source .venv/bin/activate           # macOS and Linux
 .venv\Scripts\activate              # Windows Command Prompt
 .\.venv\Scripts\Activate.ps1        # Windows PowerShell
 python -m pip install .
-pymorph --version                   # prints PyMorph Studio 0.5.0
+pymorph --version                   # prints PyMorph Studio 0.6.0
 pymorph                             # start the browser app on http://127.0.0.1:3000
 pymorph --port 3001 --no-browser    # another port, do not open a browser
 pymorph run projects/sales.pymorph --param region=West
@@ -1346,7 +1386,7 @@ Click **Help** in the top bar to open a panel with four tabs:
 - **This project:** the project name, description or instructions, parameters, and a list of steps with summaries. Use this tab to read the instructions saved in a tutorial project.
 - **Tutorial:** the full main tutorial.
 - **Tutorial projects:** the tutorial projects guide.
-- **What's new:** the `CHANGELOG.md` page for the current version (`0.5.0`).
+- **What's new:** the `CHANGELOG.md` page for the current version (`0.6.0`).
 
 Markdown headings, lists, tables, code blocks, and links render as readable text. The Help panel does not run scripts or raw HTML.
 
@@ -1495,7 +1535,7 @@ The workflow also has a `live-databases` job on `ubuntu-latest`. It starts MySQL
 
 ### Release workflow and optional signing
 
-`.github/workflows/release.yml` runs when you push a tag that starts with `v` (for example `v0.5.0`) or when you start it by hand. It has four jobs:
+`.github/workflows/release.yml` runs when you push a tag that starts with `v` (for example `v0.6.0`) or when you start it by hand. It has four jobs:
 
 1. **build-bundles** builds the PyInstaller app on Ubuntu, Windows, and macOS, runs `pymorph verify` on each unpacked bundle, and uploads `pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, and `pymorph-studio-macos.zip`.
 2. **docker** builds the root `Dockerfile`, runs `pymorph verify` in the image and a start check on `/api/health`, and pushes it to `ghcr.io/<owner>/<repo>` with the tag name and `latest` on tag pushes. It uses the workflow `GITHUB_TOKEN`.

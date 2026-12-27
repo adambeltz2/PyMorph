@@ -36,6 +36,10 @@ GOOGLE_SCOPES = {
     "google_sheets": "https://www.googleapis.com/auth/spreadsheets.readonly",
     "bigquery": "https://www.googleapis.com/auth/bigquery.readonly",
 }
+GOOGLE_WRITE_SCOPES = {
+    "google_sheets": "https://www.googleapis.com/auth/spreadsheets",
+    "bigquery": "https://www.googleapis.com/auth/bigquery.insertdata",
+}
 GOOGLE_LABELS = {"google_sheets": "Google Sheets", "bigquery": "Google BigQuery"}
 SHA256_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
 TOKEN_LIFETIME_SECONDS = 3600
@@ -265,15 +269,25 @@ def _google_error_detail(raw: bytes) -> str:
     return detail[:300]
 
 
+def google_scope(provider: str, write: bool = False) -> str:
+    """Return the read-only or write OAuth scope for a Google connector."""
+    return GOOGLE_WRITE_SCOPES[provider] if write else GOOGLE_SCOPES[provider]
+
+
 def google_access_token(
     account: dict[str, Any],
     provider: str,
     *,
     timeout: int,
     verify_tls: bool,
+    write: bool = False,
 ) -> str:
-    """Exchange the service account JWT for an access token and cache it."""
-    scope = GOOGLE_SCOPES[provider]
+    """Exchange the service account JWT for an access token and cache it.
+
+    A connection with writes off uses the read-only scope. Writes use the
+    narrower write scope for the provider.
+    """
+    scope = google_scope(provider, write)
     cache_key = _token_cache_key(account, scope)
     now = time.time()
     with _TOKEN_LOCK:
@@ -382,6 +396,54 @@ def sheet_value_render(raw: Any) -> str:
     if text in ("formatted", "formatted_value", "text"):
         return "FORMATTED_VALUE"
     raise StepError("Choose Unformatted values or Formatted text for Google Sheets.")
+
+
+def sheet_write_mode(raw: Any) -> str:
+    """Return append or update for a Send to API step on a Google Sheets connection."""
+    text = str(raw or "append").strip().lower() or "append"
+    if text in ("append", "add", "insert"):
+        return "append"
+    if text in ("update", "replace", "overwrite"):
+        return "update"
+    raise StepError("Choose Append rows or Update range for the Google Sheets write mode.")
+
+
+def sheet_value_input(raw: Any) -> str:
+    """Return the Google Sheets valueInputOption (RAW or USER_ENTERED) for a write."""
+    text = str(raw or "raw").strip().lower() or "raw"
+    if text in ("raw", "unformatted"):
+        return "RAW"
+    if text in ("user_entered", "user", "entered", "formatted"):
+        return "USER_ENTERED"
+    raise StepError("Choose Raw or User-entered values for Google Sheets writes.")
+
+
+def bigquery_write_table(raw_table: Any, project: Any, account_project: Any) -> dict[str, str]:
+    """Parse a BigQuery target table (dataset.table or project.dataset.table)."""
+    text = str(raw_table or "").strip().strip("`")
+    if not text:
+        raise StepError("Enter the BigQuery table as dataset.table or project.dataset.table in the step settings.")
+    parts = text.split(".")
+    if len(parts) == 2:
+        dataset, table = parts
+        chosen_project = str(project or "").strip() or str(account_project or "").strip()
+    elif len(parts) == 3:
+        chosen_project, dataset, table = parts
+    else:
+        raise StepError("Enter the BigQuery table as dataset.table or project.dataset.table in the step settings.")
+    if not chosen_project:
+        raise StepError(
+            "Enter a BigQuery project ID in the step settings. The service account key has no project_id."
+        )
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,200}", chosen_project):
+        raise StepError("The BigQuery project ID has characters that are not allowed.")
+    dataset = str(dataset or "").strip()
+    table = str(table or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,1023}", dataset):
+        raise StepError("The BigQuery dataset name has characters that are not allowed.")
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,1023}", table):
+        raise StepError("The BigQuery table name has characters that are not allowed.")
+    return {"project": chosen_project, "dataset": dataset, "table": table}
 
 
 def _sheet_cell(value: Any, formatted: bool) -> Any:
@@ -520,6 +582,8 @@ def bigquery_error_message(payload: Any) -> str:
         candidates = payload["errors"]
     elif isinstance(payload.get("error"), dict):
         candidates = [payload["error"]]
+    elif isinstance(payload.get("error"), str) and payload["error"].strip():
+        return re.sub(r"\s+", " ", payload["error"]).strip()[:300]
     elif isinstance(payload.get("status"), dict) and isinstance(payload["status"].get("errors"), list):
         candidates = payload["status"]["errors"]
     for item in candidates:
@@ -527,6 +591,29 @@ def bigquery_error_message(payload: Any) -> str:
             text = str(item.get("message") or item.get("reason") or "").strip()
             if text:
                 return re.sub(r"\s+", " ", text)[:300]
+    return ""
+
+
+def bigquery_insert_error_message(payload: Any) -> str:
+    """Return a short message from a BigQuery insertAll insertErrors list."""
+    if not isinstance(payload, dict):
+        return ""
+    entries = payload.get("insertErrors")
+    if not isinstance(entries, list):
+        return ""
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        errors = entry.get("errors")
+        first = errors[0] if isinstance(errors, list) and errors and isinstance(errors[0], dict) else {}
+        text = str(first.get("message") or first.get("reason") or "").strip()
+        if text:
+            try:
+                row = int(entry.get("index")) + 1
+            except (TypeError, ValueError):
+                row = 0
+            label = f"row {row}: " if row else ""
+            return re.sub(r"\s+", " ", f"{label}{text}")[:300]
     return ""
 
 

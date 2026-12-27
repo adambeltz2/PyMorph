@@ -71,6 +71,17 @@ pymorph schedule status         # show the scheduler state and enabled schedules
 - Use `--once` from cron or Windows Task Scheduler if you prefer a one-shot check instead of a long-running service.
 - A sample service file is `deploy/pymorph-scheduler.service`. For a user service, copy it to `~/.config/systemd/user/pymorph-scheduler.service`, change `WantedBy=multi-user.target` to `WantedBy=default.target`, edit `WorkingDirectory` and `ExecStart`, then run `systemctl --user daemon-reload && systemctl --user enable --now pymorph-scheduler`. For a system service, copy it to `/etc/systemd/system/`, edit the paths, then run `sudo systemctl daemon-reload && sudo systemctl enable --now pymorph-scheduler`. Check it with `systemctl status pymorph-scheduler` or `pymorph schedule status`.
 
+## Check API connections before a run
+
+Before Task Scheduler, a systemd timer, or cron runs a project that uses API connections, test them from the same user and environment:
+
+```bash
+pymorph connections test /path/to/project/sales.pymorph
+pymorph connections test /path/to/project/sales.pymorph --name "Orders API" --json
+```
+
+The command tests every saved API connection in the project and prints `OK` or `FAIL` with the message. Use `--name NAME` to test one connection and `--base-dir DIR` when `.env` files or key paths live in another folder. The exit code is 0 when every connection works, 1 when one fails, and 2 for a bad project or option. The output does not print sign-in secrets. Google connections with **Allow writes** on test the write scope; connections with writes off keep the read-only scope.
+
 ## Docker
 
 The `Dockerfile` at the repo root builds an image that runs the app on port 3000.
@@ -153,4 +164,4 @@ For secrets used by connections and API steps, use the **Secrets** screen in the
 
 Optional signing secrets: `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD`, `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_SIGN_IDENTITY`, `MACOS_NOTARY_APPLE_ID`, `MACOS_NOTARY_TEAM_ID`, and `MACOS_NOTARY_PASSWORD`. Without them, the bundles are built unsigned and the workflow still succeeds.
 
-Pull the published image with `docker pull ghcr.io/<owner>/<repo>:latest`, or use the tag name such as `v0.5.0`.
+Pull the published image with `docker pull ghcr.io/<owner>/<repo>:latest`, or use the tag name such as `v0.6.0`.

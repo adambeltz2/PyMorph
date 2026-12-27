@@ -2,9 +2,9 @@
 
 PyMorph Studio is a local visual data workspace with a Python engine. You build a workflow from steps: load data, join and filter rows, add columns, summarize, check data, and export the result. The app runs in your browser on your own computer, so your data files stay on your computer.
 
-It works with CSV, TSV, text, JSON, XML, Excel, and Parquet files, SQLite, DuckDB, and PostgreSQL databases (MySQL and SQL Server are optional), web APIs, Google Sheets, Google BigQuery, and S3 or SFTP paths. It also has project parameters, run history, a run dashboard across projects, schedules with alerts, saved backups, and a Secrets screen.
+It works with CSV, TSV, text, JSON, XML, Excel, and Parquet files, SQLite, DuckDB, and PostgreSQL databases (MySQL and SQL Server are optional), web APIs, Google Sheets, Google BigQuery, Airtable, and S3 or SFTP paths. It also has project parameters, run history, a run dashboard across projects, schedules with alerts, saved backups, and a Secrets screen.
 
-Google Sheets and BigQuery connections sign in with a Google service account key and read-only access. No extra packages are needed. See section 16 of the tutorial for setup steps.
+Google Sheets and BigQuery connections sign in with a Google service account key and read-only access by default. Turn on **Allow writes** on a connection to append or update Google Sheets ranges or insert BigQuery rows from a **Send to API** step when you press Run. Airtable connections read records with a personal access token. No extra packages are needed. See section 16 of the tutorial for setup steps.
 
 ## Requirements
 
@@ -51,11 +51,11 @@ Optional extras:
 Pull and start the published image:
 
 ```bash
-docker pull ghcr.io/adambeltz2/pymorph:0.5.0
+docker pull ghcr.io/adambeltz2/pymorph:0.6.0
 docker run -d --name pymorph-studio -p 3000:3000 \
   -v "$PWD/projects:/app/projects" \
   -v "$PWD/.pymorph_data:/app/.pymorph_data" \
-  ghcr.io/adambeltz2/pymorph:0.5.0
+  ghcr.io/adambeltz2/pymorph:0.6.0
 ```
 
 Open <http://127.0.0.1:3000>. See [deploy/README.md](deploy/README.md) for other image tags, optional packages, and container commands.
@@ -88,6 +88,9 @@ The app opens at <http://127.0.0.1:3000> and opens your default browser. Press C
 
 - The **Dashboard** button in the top bar shows the last run, status, and next run for every saved project. Failed last runs come first. It lists recent projects, projects with run history or a schedule, and `.pymorph` files in the `projects/` folder.
 - `pymorph run PROJECT` runs a saved project from the command line. Use `pymorph run --help` for options. Add `--alert-webhook URL` or `--alert-email ADDRESS` to send an alert on failure: `--alert-format json|slack|teams|email` (default `json`), `--alert-retries N` (0 to 5, default 2), and `--alert-on-success` (also alert on a good run). Email uses the `PYMORPH_SMTP_*` settings. An alert error prints one line to stderr and does not change the run exit code.
+- `pymorph connections test PROJECT` tests the API connections saved in a project. Use `--name NAME` for one connection and `--json` for JSON output. Exit code is 0 when every connection works and 1 when one fails.
+- **Shared API connections:** in **APIs**, use **Save to shared list** in the connection editor to save a connection for all projects in `.pymorph_data/api_connections.json`, then **Add to project** from the shared list. Sign-in secrets in shared connections must use environment references such as `${API_TOKEN}`.
+- **Google writes, sample reads, and pickers:** turn on **Allow writes** on a Google connection to send rows to Google Sheets or BigQuery from **Send to API** on Run. In **Load from API**, use **Test with sample read**, **Load sheet names**, or **Load datasets** and **Load tables**.
 - `pymorph schedule run` runs saved schedules without the app. `pymorph schedule status` shows the scheduler state and next runs.
 - `pymorph test` runs the syntax checks and regression tests.
 - [CHANGELOG.md](CHANGELOG.md) lists the changes in each version.

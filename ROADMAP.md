@@ -4,6 +4,7 @@ This file lists the next steps for PyMorph Studio. Do the steps in order. Each s
 
 ## Where the project is now (27 December 2026)
 
+- Version 0.6.0 is in progress on `main` (27 December 2026). The six **Next steps (agent plan, 27 December 2026)** items are done in code, docs, and tests, and the version is bumped to 0.6.0. No `v0.6.0` tag or release exists yet. Manual checks remain in **Your list**.
 - Version 0.5.0 is released on GitHub. Tag `v0.5.0` has the three bundles (`pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, `pymorph-studio-macos.zip`) and the Docker image `ghcr.io/adambeltz2/pymorph` (tags `0.5.0`, `0.5`, `latest`). The bundles are unsigned because no signing secrets are set.
 - CI is green on Linux, Windows, and macOS with Python 3.10 to 3.13, plus the `browser`, `performance`, and live MySQL and SQL Server jobs.
 - The 0.5.0 steps are done and released:
@@ -25,22 +26,24 @@ These tasks need your computer, accounts, or certificates. The agent cannot fini
 | # | Task | What to do | What you need |
 | --- | --- | --- | --- |
 | 3 | Signed release bundles | Add the signing secrets from `packaging/README.md`, then run the Release workflow on a `v*` tag and check that the bundles are signed. | Windows and macOS signing certificates, notary values, and repository secrets. |
-| 4 | Google connectors live check | Follow `tutorial/Manual-Check-Google-Connectors.md` and fill in the results box. | A Google Cloud project, a service account key, a Google Sheet, and a BigQuery table. |
+| 4 | Google connectors live check | Follow sections 3 to 6 of `tutorial/Manual-Check-Google-Connectors.md` and fill in the results box. Check Sheets and BigQuery reads, sample reads, sheet/table pickers, and key masking. | A Google Cloud project, a service account key, a Google Sheet, and a BigQuery table. |
 | 6 | Live email and scheduler alert check | Follow `tutorial/Manual-Check-Live-Alerts.md`. The webhook check already passed on 27 December 2026. | SMTP settings, an email address, a webhook URL, and a computer with Task Scheduler or systemd. |
 | 5 (optional) | Browser look on Windows or macOS | Open the bundle and check the page by eye. `pymorph verify` does not click through the screen. | A Windows or macOS computer. |
+| 7 | Google write live check | Follow section 7 of `tutorial/Manual-Check-Google-Connectors.md`: turn on **Allow writes**, append rows to a test sheet tab, insert rows into a test BigQuery table, and check the results. | A Google Cloud project, a service account key with **BigQuery Data Editor**, a Google Sheet with a `WriteCheck` tab, and a BigQuery test table. |
+| 8 | Airtable live check | Create a personal access token with `data.records:read`, add an **Airtable** connection with the token as `${AIRTABLE_TOKEN}`, click **Test connection**, load a base and table, check the rows, and check that the project file keeps the placeholder. | An Airtable account, a base with a table, and a personal access token. |
 
 ## Next steps (agent plan, 27 December 2026)
 
 These are the next tasks the agent can do without your accounts, in order. The agent starts with the first item unless you choose another. Update this section when an item starts or ends.
 
-| Order | Item | Size | Why it is next |
-| --- | --- | --- | --- |
-| 1 | Google write support in Send to API | 2 to 3 days | The Google read connectors are built, but Send to API stays REST only. Writing rows to Sheets and BigQuery closes that gap. |
-| 2 | Connection test with sample read and a sheet or table picker | 2 to 4 days | Test connection only checks Google sign-in. A sample read and a picker for sheet and table names cut setup errors and help the live check. |
-| 3 | Reusable API connections across projects | 2 to 4 days | API connections are saved in one project file. A shared list in the data folder lets users reuse them with secrets still by reference. |
-| 4 | Check API connections from the command line | 1 to 2 days | Test connection exists only in the app. A small CLI command lets Task Scheduler and systemd users check a connection before a run. |
-| 5 | More connectors (for example Airtable or Notion) | 4 to 7 days | Each new provider needs sign-in, mock tests, docs, and a live check on your list. Do this after the Google work is complete. |
-| 6 | 0.6.0 packaging and release prep | 1 to 2 days | Bump the version, refresh the tutorial screenshots and clips, and update the changelog after the next feature ships. |
+| Order | Item | Size | Why it is next | Status (27 December 2026) |
+| --- | --- | --- | --- | --- |
+| 1 | Google write support in Send to API | 2 to 3 days | The Google read connectors are built, but Send to API stays REST only. Writing rows to Sheets and BigQuery closes that gap. | Done: **Allow writes** on Google connections (off by default), Sheets append and range update, BigQuery insertAll, read/write scopes, retries and key masking, mock-server tests in `tests/test_google_connectors.py`, docs. Live write check is **Your list** item 7. |
+| 2 | Connection test with sample read and a sheet or table picker | 2 to 4 days | Test connection only checks Google sign-in. A sample read and a picker for sheet and table names cut setup errors and help the live check. | Done: **Test with sample read** in Load from API steps, `POST /api/apis/sample`, `POST /api/apis/picker`, Google Sheets tab picker, BigQuery dataset and table picker, tests and docs. |
+| 3 | Reusable API connections across projects | 2 to 4 days | API connections are saved in one project file. A shared list in the data folder lets users reuse them with secrets still by reference. | Done: `pymorph/shared.py`, shared list in the API connections dialog, `GET /api/apis/shared`, `POST /api/apis/shared/save` and `/delete`, plain secrets rejected, tests in `tests/test_shared_api.py`, docs. |
+| 4 | Check API connections from the command line | 1 to 2 days | Test connection exists only in the app. A small CLI command lets Task Scheduler and systemd users check a connection before a run. | Done: `pymorph connections test PROJECT` with `--name`, `--base-dir`, and `--json`, launcher usage, tests in `tests/test_cli_connections.py`, docs. |
+| 5 | More connectors (for example Airtable or Notion) | 4 to 7 days | Each new provider needs sign-in, mock tests, docs, and a live check on your list. Do this after the Google work is complete. | Done for Airtable reads: provider, personal access token, paging, view, Max rows warning, nested-field flattening, mock tests in `tests/test_airtable.py`, UI and docs. Live check is **Your list** item 8. Notion is not built. |
+| 6 | 0.6.0 packaging and release prep | 1 to 2 days | Bump the version, refresh the tutorial screenshots and clips, and update the changelog after the next feature ships. | Partly done: version 0.6.0 in `pyproject.toml` and `pymorph/__init__.py`, `CHANGELOG.md` section, README, tutorial, tutorial projects, and manual check guides updated. Not done: tutorial screenshots and clips were not refreshed (the Playwright Chromium libraries are missing in this workspace). No `v0.6.0` tag or release was made. |
 
 ### Pick: Google write support in Send to API
 
@@ -133,6 +136,34 @@ Docs and doc tests:
 - Add checks in `tests/test_cli_alerts.py` that the README, `deploy/README.md`, and `pymorph run --help` mention `--alert-webhook`, `--alert-email`, `--alert-format`, and `--alert-on-success`.
 
 Manual check before release: send one real webhook alert (for example to Slack) and one real email from a Task Scheduler or systemd timer run. The local tests do not cover real servers.
+
+## Follow-ups after 0.6.0 (27 December 2026)
+
+These are the next tasks after the 0.6.0 work, in order. Start at the top unless you choose another.
+
+| Order | Item | Size | Why it is next |
+| --- | --- | --- | --- |
+| 1 | Refresh tutorial screenshots and clips for 0.6.0 | 0.5 to 1 day | The 0.6.0 UI adds Allow writes, sample reads, pickers, Airtable, and shared connections. Refresh the screenshots and add a short clip on a computer with Playwright and ffmpeg (or CI with a display). Check the new screens by eye. |
+| 2 | Complete the manual checks in **Your list** | Your time | Live Google reads and writes (items 4 and 7), Airtable (item 8), email and scheduler alerts (item 6), and signing secrets (item 3). Then tag and publish `v0.6.0` and run the Release workflow. |
+| 3 | Harden Google and BigQuery writes | 1 to 2 days | Add BigQuery `insertId` per row so a retry after a timeout does not add duplicates, add an optional `include_header` setting for Sheets append, and test the combine of Check data before Send to API. |
+| 4 | Shared connections polish | 1 to 2 days | Add a shared flag to the CLI (`pymorph connections test --shared`), show which project connections came from a shared copy, and let users update a shared connection from the editor with a clear confirm. |
+| 5 | Sample read and test for REST connections | 2 to 3 days | Test connection sends GET to the base URL only. Add an optional sample request built from a Load from API step for REST too, and show the first rows in the editor. |
+| 6 | More connectors and writes | 4 to 7 days | Add Notion reads or Airtable writes after the live Airtable check passes. Each provider needs sign-in, mock tests, docs, and a live check in **Your list**. |
+
+### Next pick
+
+Start with follow-up 1 (refresh tutorial screenshots and clips) so the tutorial matches the 0.6.0 interface, then work **Your list** when the accounts and certificates are ready. Follow-up 3 is the safest agent-only code task after that.
+
+## Completed in 0.6.0
+
+- Google write support in Send to API: **Allow writes** (off by default), Sheets append and range update, BigQuery insertAll, read and write scopes.
+- Connection test with sample read (`POST /api/apis/sample`) and sheet, dataset, and table pickers (`POST /api/apis/picker`).
+- Shared API connections in the app data folder, with secret references only.
+- `pymorph connections test PROJECT` on the command line.
+- Airtable read connector with personal access token.
+- Version 0.6.0, changelog, README, tutorial, tutorial projects, and manual check guides.
+- New tests: `tests/test_airtable.py`, `tests/test_shared_api.py`, `tests/test_cli_connections.py`, and new cases in `tests/test_google_connectors.py`.
+- Open: tutorial screenshots and clips were not refreshed; live checks remain in **Your list**; no `v0.6.0` tag or release.
 
 ## Completed in 0.5.0
 

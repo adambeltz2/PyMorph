@@ -5,6 +5,7 @@
     pymorph --check              Check Python, packages, write access, and port 3000
     pymorph verify               Check this install, bundle, or Docker image
     pymorph run project.pymorph  Run a project from the terminal
+    pymorph connections test project.pymorph   Test the saved API connections
     pymorph schedule run         Run schedules without the app window
     pymorph schedule status      Show the scheduler state and next runs
     pymorph test                 Run syntax checks and the regression suite
@@ -32,11 +33,12 @@ Usage:
   pymorph --check [--host HOST] [--port PORT]          Check the install and port
   pymorph verify                                        Check this install, bundle, or Docker image
   pymorph run PROJECT [--base-dir DIR] [--param NAME=VALUE]... [--json]
+  pymorph connections test PROJECT [--name NAME] [--base-dir DIR] [--json]
   pymorph schedule run [--once] [--interval SECONDS]       Run schedules without the app
   pymorph schedule status                                  Show the scheduler state
   pymorph test                                          Run syntax checks and regression tests
 
-Run "pymorph run --help" or "pymorph schedule run --help" for options.
+Run "pymorph run --help" or "pymorph connections test --help" for options.
 """
 
 
@@ -191,6 +193,10 @@ def main(argv: list[str] | None = None) -> int:
         from .cli import main as run_main
 
         return run_main(args[1:])
+    if args and args[0] == "connections":
+        from .cli import connections_main
+
+        return connections_main(args[1:])
     if args and args[0] == "schedule":
         from .schedule_cli import main as schedule_main
 

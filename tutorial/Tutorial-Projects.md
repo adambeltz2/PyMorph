@@ -83,7 +83,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.6.0` (the version can be newer).
 - `pymorph` starts the app. It prints `PyMorph Studio is running.` and `Open http://127.0.0.1:3000 in your browser.` and opens the default browser. If the browser does not open, open `http://127.0.0.1:3000` yourself.
 - Press Ctrl+C in the terminal to stop the app.
 - If `pymorph` is not found, the environment is not active. Activate it again, or run the command by its path: `.\.venv\Scripts\pymorph.exe`.
@@ -141,7 +141,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.6.0` (the version can be newer).
 - `pymorph` starts the app and opens your default browser on `http://127.0.0.1:3000`. If the browser does not open, open that address yourself.
 - Press Ctrl+C in Terminal to stop the app.
 - If `pymorph` is not found, activate the environment again, or run `./.venv/bin/pymorph`.
@@ -232,7 +232,7 @@ pymorph --version
 pymorph
 ```
 
-- `pymorph --version` prints `PyMorph Studio 0.5.0` (the version can be newer).
+- `pymorph --version` prints `PyMorph Studio 0.6.0` (the version can be newer).
 - `pymorph` starts the app on `http://127.0.0.1:3000` and opens the default browser when a desktop display is available. On a computer without a desktop, run `pymorph --no-browser` and open `http://127.0.0.1:3000` from a browser on the same machine.
 - Press Ctrl+C in the terminal to stop the app.
 - If `pymorph` is not found, activate the environment again, or run `./.venv/bin/pymorph`.
@@ -258,7 +258,7 @@ Run these checks in a terminal in the project folder with the virtual environmen
    pymorph --version
    ```
 
-   It prints `PyMorph Studio 0.5.0` (the version can be newer). If the command is not found, activate the virtual environment, or use `.\.venv\Scripts\pymorph.exe` on Windows or `./.venv/bin/pymorph` on macOS and Linux.
+   It prints `PyMorph Studio 0.6.0` (the version can be newer). If the command is not found, activate the virtual environment, or use `.\.venv\Scripts\pymorph.exe` on Windows or `./.venv/bin/pymorph` on macOS and Linux.
 
 2. Check the environment:
 
@@ -291,9 +291,9 @@ Run these checks in a terminal in the project folder with the virtual environmen
    [1/3] Python syntax check ... OK
    [2/3] Browser script syntax check ... OK
    [3/3] Regression tests in ...
-   Ran 491 tests in ...
-   OK (skipped=3)
-   Self-test passed. 491 tests ran.
+   Ran 551 tests in ...
+   OK (skipped=25)
+   Self-test passed. 551 tests ran.
    ```
 
    - `[2/3]` says `skipped (node is not installed)` when Node.js is not installed. That is fine; the other checks still run.
@@ -1068,7 +1068,7 @@ Use this table as a quick reference after you finish the projects. Every feature
 | MySQL and SQL Server | Add a **MySQL** connection (needs `pymysql`, port 3306) or **SQL Server** connection (needs `pyodbc`, port 1433, schema `dbo`, optional Driver) in **Connections**. Use them like SQLite or PostgreSQL for test, list tables, load, and export. A missing driver shows the pip install hint. | Connections dialog; main tutorial 40 |
 | S3 and SFTP files | Type `s3://bucket/key.csv` (needs `boto3`) or `sftp://user@host/path.csv` (needs `paramiko`; set `PYMORPH_SFTP_PASSWORD` or `PYMORPH_SFTP_KEY`) as the **Load a file** path. File type comes from the extension; preview caps work. The same remote paths work in **Export a file** and upload on Run; split-by-column export stays local. | Main tutorial 40 and 43 |
 | Memory limit warning | Set `PYMORPH_MEMORY_LIMIT_MB` (default 2048). When process memory is above the limit, the last step and run warnings show `Memory use is N MB, above the PYMORPH_MEMORY_LIMIT_MB limit...`. | Main tutorial 40; large-file performance tests |
-| Help and What's new | Click **Help** in the top bar. Tabs show **This project** (name, instructions, parameters, steps), **Tutorial**, **Tutorial projects**, and **What's new** (version `0.5.0` changelog). Markdown renders safely. | Open Help in Project 08, then read What's new |
+| Help and What's new | Click **Help** in the top bar. Tabs show **This project** (name, instructions, parameters, steps), **Tutorial**, **Tutorial projects**, and **What's new** (version `0.6.0` changelog). Markdown renders safely. | Open Help in Project 08, then read What's new |
 | CSV and TSV preview cap | Preview reads at most 20,000 rows from CSV and TSV sources and shows a warning with the total row count. Run reads all rows. The 250 / 500 / 1,000 / 2,000 footer chips change only how many rows are shown on screen. | Main tutorial section 33; try with your own file over 20,000 rows |
 | Parquet and DuckDB preview cap | Preview reads at most 20,000 rows from Parquet and DuckDB sources with a warning; Run uses all rows. Parquet **Row limit** is a real limit in preview and Run. | Main tutorial sections 17, 20, 21 |
 | Column summary and preview rows | Click **Column summary** below the table for type, empty count, distinct count, min, and max for all rows. Use the footer chips to show 250, 500, 1,000, or 2,000 rows. | Project 01 Try this; main tutorial 24 |
@@ -1091,7 +1091,10 @@ Use this table as a quick reference after you finish the projects. Every feature
 | Canvas zoom and multi-select | Use the zoom buttons, **Fit**, and **Auto layout** above the workflow. Ctrl/Cmd/Shift-click steps to select several; the inspector offers **Duplicate**, **Turn on**, **Turn off**, **Delete**, and **Clear**. Delete removes selected steps when focus is not in a field. | Main tutorial 43 |
 | High contrast | Click **High contrast** in the top bar to use stronger colors and borders. The choice is saved in the browser. Dialogs trap focus, Escape closes them, steps work from the keyboard, and reduced motion is respected. | Main tutorial 43 |
 | API timeout, retries, and resume | In **Load from API** (and **Send to API**), set **Timeout (seconds)** 1 to 120, **Retries** 0 to 5, and **Retry backoff (seconds)** 0 to 10. PyMorph retries HTTP 429/500/502/503/504 and connection errors with backoff and honors `Retry-After`. For paginated GET loads, tick **Resume from where the last Run stopped** to continue from the saved page in `.pymorph_state.json`. | Main tutorial 40 and 43 |
-| Google Sheets and BigQuery | In **APIs → New API connection**, choose **Google Sheets** or **Google BigQuery** and paste a service account key JSON (or `${GOOGLE_SERVICE_ACCOUNT_JSON}`). In **Load from API**, enter a spreadsheet ID and range for Sheets, or a project, SQL query, location, and Max rows for BigQuery. Both use read-only access, reuse the access token in memory, and keep the key out of errors, docs, and bundles. | Main tutorial sections 16 and 40; `tests/test_google_connectors.py` |
+| Google Sheets and BigQuery | In **APIs → New API connection**, choose **Google Sheets** or **Google BigQuery** and paste a service account key JSON (or `${GOOGLE_SERVICE_ACCOUNT_JSON}`). In **Load from API**, enter a spreadsheet ID and range for Sheets, or a project, SQL query, location, and Max rows for BigQuery. Use **Test with sample read** and the sheet tab or dataset and table pickers. Turn on **Allow writes** on the connection to append or update Sheets ranges or insert BigQuery rows from **Send to API** when you press Run. Reads use the read-only scope by default; the key and token stay out of errors, docs, and bundles. | Main tutorial sections 16, 25, and 40; `tests/test_google_connectors.py` |
+| Airtable | In **APIs → New API connection**, choose **Airtable** and paste a personal access token (or `${AIRTABLE_TOKEN}`) with `data.records:read`. In **Load from API**, enter the base ID or URL, table name or ID, optional view, and Max rows. Paging, nested-field flattening, and the Max rows warning work as in Google loads. Airtable is read-only. | Main tutorial section 16; `tests/test_airtable.py` |
+| Shared API connections | In the connection editor, click **Save to shared list** to save a connection in `.pymorph_data/api_connections.json`. Open **APIs** in another project to see it under **Shared connections** and click **Add to project**. Secrets in shared connections must be references such as `${API_TOKEN}` or `${secret:NAME}`. | Any project; main tutorial section 16; `tests/test_shared_api.py` |
+| Check API connections from the terminal | Run `pymorph connections test PROJECT` to test every saved API connection. Add `--name NAME` for one connection, `--base-dir DIR`, or `--json`. Exit code 0 means every connection works, 1 means a failure, and 2 means a bad project or option. | Any project with API connections; main tutorial section 18; `tests/test_cli_connections.py` |
 | Release workflow | `.github/workflows/release.yml` runs on a `v*` tag. It builds Linux, Windows, and macOS bundles, signs them when the signing secrets are set, pushes the Docker image to GHCR, and creates a GitHub release. | Main tutorial 41; `packaging/README.md`; `deploy/README.md` |
 | Live database CI | The `live-databases` job in `.github/workflows/ci.yml` starts MySQL 8.4 and SQL Server 2022 service containers, installs `pymysql`, `pyodbc`, and ODBC Driver 18, and runs `tests/test_live_services.py`. It fails if either live test is skipped. | `.github/workflows/ci.yml`; main tutorial 41 |
 

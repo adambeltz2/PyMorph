@@ -22,17 +22,31 @@ import urllib.request
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from typing import Any
 
+from .airtable import (
+    AIRTABLE_DEFAULT_MAX_ROWS,
+    AIRTABLE_LABEL,
+    AIRTABLE_PAGE_SIZE,
+    airtable_base_id,
+    airtable_base_url,
+    airtable_table_name,
+    airtable_to_table,
+    airtable_view_name,
+)
 from .env_refs import resolve_env_refs
 from .google import (
     GOOGLE_LABELS,
     GOOGLE_PROVIDERS,
     bigquery_error_message,
+    bigquery_insert_error_message,
     bigquery_to_table,
+    bigquery_write_table,
     google_access_token,
     google_base_url,
     load_service_account,
     sheet_range,
+    sheet_value_input,
     sheet_value_render,
+    sheet_write_mode,
     sheets_to_table,
     spreadsheet_id,
 )
@@ -40,7 +54,7 @@ from .sources import infer_scalar
 from .structured import json_to_table, unique_headers, xml_to_table
 from .table import ProjectError, StepError, Table, json_safe
 
-API_PROVIDERS = ("rest", "google_sheets", "bigquery")
+API_PROVIDERS = ("rest", "google_sheets", "bigquery", "airtable")
 API_AUTH_TYPES = ("none", "bearer", "basic", "header")
 API_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 API_EXPORT_METHODS = ("POST", "PUT", "PATCH")
@@ -116,7 +130,20 @@ def clean_api_connection(raw: dict[str, Any]) -> dict[str, Any]:
                 "Remove the user name and password from the API base URL. Use the sign-in settings instead."
             )
     credentials = str(raw.get("credentials") or "")
-    if provider != "rest":
+    allow_writes = raw.get("allow_writes", False)
+    if isinstance(allow_writes, str):
+        allow_writes = allow_writes.strip().lower() in ("1", "true", "yes", "on")
+    allow_writes = bool(allow_writes) and provider in GOOGLE_PROVIDERS
+    if provider == "airtable":
+        auth_type = "bearer"
+        token = str(raw.get("token") or "")
+        username = ""
+        password = ""
+        header_name = ""
+        header_value = ""
+        credentials = ""
+        headers = []
+    elif provider in GOOGLE_PROVIDERS:
         auth_type = "service_account"
         token = ""
         username = ""
@@ -144,6 +171,7 @@ def clean_api_connection(raw: dict[str, Any]) -> dict[str, Any]:
         "header_value": header_value,
         "credentials": credentials,
         "headers": headers,
+        "allow_writes": allow_writes,
         "verify_tls": bool(verify),
         "timeout_seconds": timeout,
     }
@@ -578,6 +606,205 @@ def _plan_bigquery(connection: dict[str, Any], config: dict[str, Any], base_dir:
     return "POST", safe_url
 
 
+def _airtable_token(connection: dict[str, Any], base_dir: str | None = None) -> str:
+    raw = str(connection.get("token") or "")
+    if not raw.strip():
+        raise StepError(
+            "Enter the Airtable personal access token in the API connection settings. You can use ${ENV_VAR}."
+        )
+    token = _resolve_setting(raw, "Airtable personal access token", base_dir).strip()
+    if not token:
+        raise StepError("The Airtable personal access token is empty after resolving environment variables.")
+    return token
+
+
+def _airtable_settings(config: dict[str, Any]) -> dict[str, Any]:
+    base_id, table_from_url = airtable_base_id(config.get("base_id"), config.get("table"))
+    table = airtable_table_name(config.get("table"), table_from_url)
+    view = airtable_view_name(config.get("view"))
+    max_rows = _whole_setting(
+        config, "max_rows", AIRTABLE_DEFAULT_MAX_ROWS, 1, 100_000, "Airtable max rows"
+    )
+    return {"base_id": base_id, "table": table, "view": view, "max_rows": int(max_rows)}
+
+
+def _plan_airtable(connection: dict[str, Any], config: dict[str, Any], base_dir: str | None) -> tuple[str, str]:
+    request_settings(connection, config)
+    _airtable_token(connection, base_dir)
+    settings = _airtable_settings(config)
+    base = airtable_base_url(connection)
+    safe_url = f"{base}/v0/{quote(settings['base_id'], safe='')}/{quote(settings['table'], safe='')}"
+    return "GET", safe_url
+
+
+def _fetch_airtable(
+    connection: dict[str, Any],
+    config: dict[str, Any],
+    base_dir: str | None,
+    warnings: list[str] | None,
+    *,
+    sleep: Any = time.sleep,
+) -> Table:
+    _method, safe_url = _plan_airtable(connection, config, base_dir)
+    controls = request_settings(connection, config)
+    token = _airtable_token(connection, base_dir)
+    settings = _airtable_settings(config)
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "User-Agent": "PyMorph Studio/1.0",
+    }
+    context = ssl.create_default_context() if _verify_tls(connection) else ssl._create_unverified_context()
+    records: list[Any] = []
+    offset = ""
+    pages = 0
+    limit = int(settings["max_rows"])
+    while True:
+        remaining = limit - len(records)
+        params: dict[str, str] = {"pageSize": str(min(AIRTABLE_PAGE_SIZE, max(1, remaining)))}
+        if settings["view"]:
+            params["view"] = str(settings["view"])
+        if offset:
+            params["offset"] = offset
+        url = f"{safe_url}?{urlencode(params)}"
+        raw, _content_type = _google_fetch(
+            url, headers, "GET", None, controls["timeout"], context, safe_url, controls, AIRTABLE_LABEL, sleep
+        )
+        payload = _google_json(raw, AIRTABLE_LABEL)
+        _raise_google_error(payload, AIRTABLE_LABEL)
+        if not isinstance(payload, dict):
+            raise StepError("The Airtable response is not a JSON object.")
+        batch = payload.get("records")
+        if not isinstance(batch, list):
+            raise StepError("The Airtable response has no records list.")
+        records.extend(batch)
+        next_offset = str(payload.get("offset") or "")
+        pages += 1
+        if len(records) >= limit:
+            if (len(records) > limit or next_offset) and warnings is not None:
+                warnings.append(
+                    f"Airtable returned more than {limit:,} rows. "
+                    f"Read the first {limit:,} rows; increase Max rows to read more."
+                )
+            records = records[:limit]
+            break
+        if not next_offset or next_offset == offset:
+            break
+        if pages >= 1000:
+            raise StepError("Airtable returned too many pages. Check the table and try again.")
+        offset = next_offset
+    return airtable_to_table({"records": records})
+
+
+def _google_metadata_fetch(
+    connection: dict[str, Any],
+    provider: str,
+    base_dir: str | None,
+    url: str,
+    safe_url: str,
+    *,
+    write: bool = False,
+) -> Any:
+    controls = request_settings(connection, {})
+    account = load_service_account(connection, base_dir)
+    token = google_access_token(
+        account,
+        provider,
+        timeout=controls["timeout"],
+        verify_tls=_verify_tls(connection),
+        write=write,
+    )
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "User-Agent": "PyMorph Studio/1.0",
+    }
+    context = ssl.create_default_context() if _verify_tls(connection) else ssl._create_unverified_context()
+    raw, _content_type = _google_fetch(
+        url, headers, "GET", None, controls["timeout"], context, safe_url, controls, GOOGLE_LABELS[provider], time.sleep
+    )
+    payload = _google_json(raw, GOOGLE_LABELS[provider])
+    _raise_google_error(payload, GOOGLE_LABELS[provider])
+    return payload
+
+
+def list_google_sheet_tabs(connection: Any, spreadsheet: Any, base_dir: str | None = None) -> list[str]:
+    """List the sheet tab titles of a spreadsheet (read-only scope)."""
+    if not isinstance(connection, dict):
+        raise StepError("The saved API connection was not found.")
+    sheet = spreadsheet_id(spreadsheet)
+    base = google_base_url(connection, "google_sheets")
+    safe_url = f"{base}/v4/spreadsheets/{quote(sheet, safe='')}"
+    url = f"{safe_url}?fields=properties.title,sheets.properties.title"
+    payload = _google_metadata_fetch(connection, "google_sheets", base_dir, url, safe_url, write=False)
+    sheets = payload.get("sheets") if isinstance(payload, dict) else None
+    titles: list[str] = []
+    if isinstance(sheets, list):
+        for item in sheets:
+            props = item.get("properties") if isinstance(item, dict) else None
+            title = str(props.get("title") or "").strip() if isinstance(props, dict) else ""
+            if title and title not in titles:
+                titles.append(title)
+    return titles
+
+
+def _bigquery_picker_project(connection: dict[str, Any], project: Any, base_dir: str | None) -> str:
+    account = load_service_account(connection, base_dir)
+    text = str(project or "").strip() or str(account.get("project_id") or "").strip()
+    if not text:
+        raise StepError(
+            "Enter a BigQuery project ID in the step settings. The service account key has no project_id."
+        )
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,200}", text):
+        raise StepError("The BigQuery project ID has characters that are not allowed.")
+    return text
+
+
+def list_bigquery_datasets(connection: Any, project: Any = "", base_dir: str | None = None) -> list[str]:
+    """List dataset IDs in a BigQuery project (read-only scope)."""
+    if not isinstance(connection, dict):
+        raise StepError("The saved API connection was not found.")
+    chosen = _bigquery_picker_project(connection, project, base_dir)
+    base = google_base_url(connection, "bigquery")
+    safe_url = f"{base}/bigquery/v2/projects/{quote(chosen, safe='')}/datasets"
+    url = f"{safe_url}?maxResults=50&all=false"
+    payload = _google_metadata_fetch(connection, "bigquery", base_dir, url, safe_url, write=False)
+    items = payload.get("datasets") if isinstance(payload, dict) else None
+    names: list[str] = []
+    if isinstance(items, list):
+        for item in items:
+            ref = item.get("datasetReference") if isinstance(item, dict) else None
+            name = str(ref.get("datasetId") or "").strip() if isinstance(ref, dict) else ""
+            if name and name not in names:
+                names.append(name)
+    return names
+
+
+def list_bigquery_tables(
+    connection: Any, project: Any, dataset: Any, base_dir: str | None = None
+) -> list[str]:
+    """List table IDs in a BigQuery dataset (read-only scope)."""
+    if not isinstance(connection, dict):
+        raise StepError("The saved API connection was not found.")
+    chosen = _bigquery_picker_project(connection, project, base_dir)
+    name = str(dataset or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,1023}", name):
+        raise StepError("The BigQuery dataset name has characters that are not allowed.")
+    base = google_base_url(connection, "bigquery")
+    safe_url = f"{base}/bigquery/v2/projects/{quote(chosen, safe='')}/datasets/{quote(name, safe='')}/tables"
+    url = f"{safe_url}?maxResults=50"
+    payload = _google_metadata_fetch(connection, "bigquery", base_dir, url, safe_url, write=False)
+    items = payload.get("tables") if isinstance(payload, dict) else None
+    names: list[str] = []
+    if isinstance(items, list):
+        for item in items:
+            ref = item.get("tableReference") if isinstance(item, dict) else None
+            table_id = str(ref.get("tableId") or "").strip() if isinstance(ref, dict) else ""
+            if table_id and table_id not in names:
+                names.append(table_id)
+    return names
+
+
 def plan_api_request(connection: Any, config: dict[str, Any], base_dir: str | None = None) -> tuple[str, str]:
     """Validate an API step without network access. Returns (method, safe URL)."""
     if not isinstance(connection, dict):
@@ -587,6 +814,8 @@ def plan_api_request(connection: Any, config: dict[str, Any], base_dir: str | No
         return _plan_google_sheets(connection, config, base_dir)
     if provider == "bigquery":
         return _plan_bigquery(connection, config, base_dir)
+    if provider == "airtable":
+        return _plan_airtable(connection, config, base_dir)
     method = str(config.get("method") or "GET").strip().upper()
     if method not in API_METHODS:
         raise StepError("Choose an API method: GET, POST, PUT, PATCH, or DELETE.")
@@ -611,6 +840,7 @@ def test_api_connection(connection: Any, base_dir: str | None = None) -> dict[st
         raise StepError("The API connection is not valid.")
     provider = api_provider(connection)
     if provider in GOOGLE_PROVIDERS:
+        write = bool(connection.get("allow_writes"))
         google_base_url(connection, provider)
         account = load_service_account(connection, base_dir)
         google_access_token(
@@ -618,12 +848,40 @@ def test_api_connection(connection: Any, base_dir: str | None = None) -> dict[st
             provider,
             timeout=_timeout_seconds(connection),
             verify_tls=_verify_tls(connection),
+            write=write,
         )
+        access = "write" if write else "read-only"
         return {
             "ok": True,
             "status": 200,
             "content_type": "application/json",
-            "message": f"Signed in to {GOOGLE_LABELS[provider]} with a service account and the read-only scope.",
+            "message": f"Signed in to {GOOGLE_LABELS[provider]} with a service account and the {access} scope.",
+        }
+    if provider == "airtable":
+        base = airtable_base_url(connection)
+        token = _airtable_token(connection, base_dir)
+        controls = request_settings(connection, {})
+        url = f"{base}/v0/meta/whoami"
+        safe_url = _safe_url(url)
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+            "User-Agent": "PyMorph Studio/1.0",
+        }
+        context = ssl.create_default_context() if _verify_tls(connection) else ssl._create_unverified_context()
+        raw, _content_type = _google_fetch(
+            url, headers, "GET", None, controls["timeout"], context, safe_url, controls, AIRTABLE_LABEL, time.sleep
+        )
+        payload = _google_json(raw, AIRTABLE_LABEL)
+        _raise_google_error(payload, AIRTABLE_LABEL)
+        detail = ""
+        if isinstance(payload, dict) and payload.get("id"):
+            detail = f" as {payload['id']}"
+        return {
+            "ok": True,
+            "status": 200,
+            "content_type": "application/json",
+            "message": f"Connected to Airtable{detail} with the personal access token.",
         }
     base = _validate_base_url(connection)
     _auth_settings(connection)
@@ -1171,6 +1429,8 @@ def fetch_api_table(
         return _fetch_google_sheets(connection, config, base_dir, sleep=sleep)
     if provider == "bigquery":
         return _fetch_bigquery(connection, config, base_dir, warnings, sleep=sleep)
+    if provider == "airtable":
+        return _fetch_airtable(connection, config, base_dir, warnings, sleep=sleep)
     method, safe_url = plan_api_request(connection, config, base_dir)
     paging = pagination_settings(config)
     controls = request_settings(connection, config)
@@ -1257,12 +1517,47 @@ def fetch_api_table(
     return Table(collected_columns, rows)
 
 
+def _plan_google_export(connection: dict[str, Any], config: dict[str, Any], base_dir: str | None) -> tuple[str, str]:
+    provider = api_provider(connection)
+    if not bool(connection.get("allow_writes")):
+        raise StepError(
+            f"Turn on Allow writes for the {GOOGLE_LABELS[provider]} connection before you send data."
+        )
+    request_settings(connection, config)
+    account = load_service_account(connection, base_dir)
+    base = google_base_url(connection, provider)
+    if provider == "google_sheets":
+        sheet = spreadsheet_id(config.get("spreadsheet_id"))
+        raw_range = str(config.get("range") or "").strip()
+        if not raw_range:
+            raise StepError("Enter the Google Sheet range in the step settings (for example Sheet2!A:D).")
+        value_range = sheet_range(raw_range)
+        mode = sheet_write_mode(config.get("write_mode"))
+        sheet_value_input(config.get("value_input"))
+        safe_url = f"{base}/v4/spreadsheets/{quote(sheet, safe='')}/values/{quote(value_range, safe='')}"
+        if mode == "append":
+            return "POST", safe_url + ":append"
+        return "PUT", safe_url
+    target = bigquery_write_table(str(config.get("table") or "").strip(), config.get("project"), account.get("project_id"))
+    safe_url = (
+        f"{base}/bigquery/v2/projects/{quote(target['project'], safe='')}"
+        f"/datasets/{quote(target['dataset'], safe='')}"
+        f"/tables/{quote(target['table'], safe='')}/insertAll"
+    )
+    return "POST", safe_url
+
+
 def plan_api_export(connection: Any, config: dict[str, Any], base_dir: str | None = None) -> tuple[str, str]:
     """Validate an API export step without network access. Returns (method, safe URL)."""
     if not isinstance(connection, dict):
         raise StepError("The saved API connection was not found. Choose a connection in the step settings.")
-    if api_provider(connection) != "rest":
-        raise StepError("Send to API needs a REST API connection. Choose a REST API connection in the step settings.")
+    provider = api_provider(connection)
+    if provider in GOOGLE_PROVIDERS:
+        return _plan_google_export(connection, config, base_dir)
+    if provider != "rest":
+        raise StepError(
+            "Send to API needs a REST API or Google connection. Choose one in the step settings."
+        )
     method = str(config.get("method") or "POST").strip().upper()
     if method not in API_EXPORT_METHODS:
         raise StepError("Choose an API method: POST, PUT, or PATCH.")
@@ -1292,6 +1587,82 @@ def _export_payload(table: Table, body_key: str) -> bytes:
         raise StepError(f"The table could not be converted to JSON: {exc}") from None
 
 
+def _send_google_table(
+    connection: dict[str, Any],
+    config: dict[str, Any],
+    table: Table,
+    base_dir: str | None,
+    *,
+    sleep: Any = time.sleep,
+) -> tuple[str, str, int]:
+    provider = api_provider(connection)
+    method, safe_url = plan_api_export(connection, config, base_dir)
+    controls = request_settings(connection, config)
+    account = load_service_account(connection, base_dir)
+    token = google_access_token(
+        account,
+        provider,
+        timeout=controls["timeout"],
+        verify_tls=_verify_tls(connection),
+        write=True,
+    )
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "PyMorph Studio/1.0",
+    }
+    context = ssl.create_default_context() if _verify_tls(connection) else ssl._create_unverified_context()
+    if provider == "google_sheets":
+        mode = sheet_write_mode(config.get("write_mode"))
+        value_input = sheet_value_input(config.get("value_input"))
+        values = [["" if cell is None else json_safe(cell) for cell in row] for row in table.rows]
+        if mode == "update":
+            values = [list(table.columns)] + values
+        if not values:
+            raise StepError("There are no rows to send to Google Sheets.")
+        try:
+            body = json.dumps(
+                {"majorDimension": "ROWS", "values": values},
+                ensure_ascii=False,
+                allow_nan=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise StepError(f"The table could not be converted to JSON: {exc}") from None
+        params: dict[str, str] = {"valueInputOption": value_input}
+        if mode == "append":
+            params["insertDataOption"] = "INSERT_ROWS"
+        actual_url = f"{safe_url}?{urlencode(params)}"
+        raw, _content_type = _google_fetch(
+            actual_url, headers, method, body, controls["timeout"], context, safe_url, controls, "Google Sheets", sleep
+        )
+        payload = _google_json(raw, "Google Sheets")
+        _raise_google_error(payload, "Google Sheets")
+        return method, safe_url, len(table.rows)
+    if not table.rows:
+        raise StepError("There are no rows to send to BigQuery.")
+    records = [
+        {"json": {str(column): json_safe(value) for column, value in zip(table.columns, row)}}
+        for row in table.rows
+    ]
+    try:
+        body = json.dumps(
+            {"rows": records}, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise StepError(f"The table could not be converted to JSON: {exc}") from None
+    raw, _content_type = _google_fetch(
+        safe_url, headers, "POST", body, controls["timeout"], context, safe_url, controls, "BigQuery", sleep
+    )
+    payload = _google_json(raw, "BigQuery")
+    _raise_google_error(payload, "BigQuery")
+    insert_error = bigquery_insert_error_message(payload)
+    if insert_error:
+        raise StepError(f"BigQuery insert failed: {insert_error}")
+    return "POST", safe_url, len(table.rows)
+
+
 def send_api_table(
     connection: Any,
     config: dict[str, Any],
@@ -1300,13 +1671,17 @@ def send_api_table(
     *,
     sleep: Any = time.sleep,
 ) -> tuple[str, str, int]:
-    """Send a table as JSON to a saved API connection. Returns (method, safe URL, rows sent).
+    """Send a table to a saved API connection. Returns (method, safe URL, rows sent).
 
-    The step config also accepts the request controls ``timeout``, ``retries``,
-    and ``retry_backoff`` (see :func:`request_settings`).
+    REST connections send JSON. Google connections with Allow writes send rows
+    to a Google Sheets range or a BigQuery table. The step config also accepts
+    the request controls ``timeout``, ``retries``, and ``retry_backoff`` (see
+    :func:`request_settings`).
     """
     if not isinstance(connection, dict):
         raise StepError("The saved API connection was not found. Choose a connection in the step settings.")
+    if api_provider(connection) in GOOGLE_PROVIDERS:
+        return _send_google_table(connection, config, table, base_dir, sleep=sleep)
     method, safe_url = plan_api_export(connection, config, base_dir)
     controls = request_settings(connection, config)
     url, _ = _build_request_url(connection, config, base_dir)

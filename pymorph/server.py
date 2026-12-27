@@ -21,7 +21,15 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import __version__
-from .apis import clean_api_connection, test_api_connection
+from .apis import (
+    api_provider,
+    clean_api_connection,
+    fetch_api_table,
+    list_bigquery_datasets,
+    list_bigquery_tables,
+    list_google_sheet_tabs,
+    test_api_connection,
+)
 from .backups import compare_backup, list_backups, restore_backup
 from .bundles import export_project_bundle, import_project_bundle
 from .dashboard import dashboard_summary
@@ -37,6 +45,7 @@ from .recent import list_recent, record_recent
 from .runner import run_project
 from .scheduler import SchedulerThread, get_schedule, scheduler_status, send_test_alert, set_schedule
 from .secrets import backend_name, delete_secret, describe_secrets, set_secret
+from .shared import delete_shared_connection, list_shared_connections, save_shared_connection
 from .sources import DATA_EXTENSIONS
 from .table import MorphError
 
@@ -350,6 +359,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._handle_recent()
             elif route == "/api/dashboard":
                 self._handle_dashboard()
+            elif route == "/api/apis/shared":
+                self._send_json(200, {"connections": list_shared_connections()})
             elif route == "/api/backups":
                 self._handle_backups_get(query)
             elif route == "/api/help":
@@ -659,6 +670,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._handle_db_test()
             elif route == "/api/apis/test":
                 self._handle_api_test()
+            elif route == "/api/apis/sample":
+                self._handle_api_sample()
+            elif route == "/api/apis/picker":
+                self._handle_api_picker()
+            elif route == "/api/apis/shared/save":
+                self._handle_api_shared_save()
+            elif route == "/api/apis/shared/delete":
+                self._handle_api_shared_delete()
             elif route == "/api/db/tables":
                 self._handle_db_tables()
             elif route == "/api/schedule":
@@ -1012,7 +1031,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         tables = list_connection_tables(connection, base_dir)
         self._send_json(200, {"tables": tables, "count": len(tables)})
 
-    def _handle_api_test(self) -> None:
+    def _api_body(self) -> tuple[dict[str, Any], dict[str, Any], str]:
         body = self._read_json()
         raw = body.get("connection")
         if not isinstance(raw, dict):
@@ -1021,7 +1040,67 @@ class StudioHandler(BaseHTTPRequestHandler):
         base_dir = _resolve_app_path(raw_dir) if isinstance(raw_dir, str) and raw_dir.strip() else str(APP_ROOT)
         if not Path(base_dir).is_dir():
             base_dir = str(APP_ROOT)
-        self._send_json(200, test_api_connection(clean_api_connection(raw), base_dir))
+        return body, clean_api_connection(raw), base_dir
+
+    def _handle_api_test(self) -> None:
+        _body, connection, base_dir = self._api_body()
+        self._send_json(200, test_api_connection(connection, base_dir))
+
+    def _handle_api_sample(self) -> None:
+        body, connection, base_dir = self._api_body()
+        if api_provider(connection) == "rest":
+            raise HttpError(400, "Sample read works with Google and Airtable connections.")
+        config = body.get("config")
+        if not isinstance(config, dict):
+            config = {}
+        warnings: list[str] = []
+        table = fetch_api_table(connection, config, base_dir, warnings)
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "message": f"Sample read OK: {len(table.rows):,} rows x {len(table.columns)} columns.",
+                "columns": table.columns,
+                "rows": table.rows[:5],
+                "row_count": len(table.rows),
+                "col_count": len(table.columns),
+                "warnings": warnings,
+            },
+        )
+
+    def _handle_api_picker(self) -> None:
+        body, connection, base_dir = self._api_body()
+        provider = api_provider(connection)
+        what = str(body.get("what") or "").strip().lower()
+        if what == "sheets":
+            if provider != "google_sheets":
+                raise HttpError(400, "Sheet names need a Google Sheets connection.")
+            items = list_google_sheet_tabs(connection, body.get("spreadsheet_id"), base_dir)
+        elif what == "bigquery_datasets":
+            if provider != "bigquery":
+                raise HttpError(400, "Dataset names need a Google BigQuery connection.")
+            items = list_bigquery_datasets(connection, body.get("project") or "", base_dir)
+        elif what == "bigquery_tables":
+            if provider != "bigquery":
+                raise HttpError(400, "Table names need a Google BigQuery connection.")
+            items = list_bigquery_tables(connection, body.get("project") or "", body.get("dataset") or "", base_dir)
+        else:
+            raise HttpError(400, "Choose sheets, bigquery_datasets, or bigquery_tables.")
+        self._send_json(200, {"items": items, "count": len(items)})
+
+    def _handle_api_shared_save(self) -> None:
+        body = self._read_json()
+        raw = body.get("connection")
+        if not isinstance(raw, dict):
+            raise HttpError(400, "The request needs a connection object.")
+        self._send_json(200, {"connection": save_shared_connection(raw)})
+
+    def _handle_api_shared_delete(self) -> None:
+        body = self._read_json()
+        deleted = delete_shared_connection(body.get("id"))
+        if not deleted:
+            raise HttpError(404, "Shared API connection not found.")
+        self._send_json(200, {"deleted": True})
 
     def _handle_upload(self, query: dict[str, list[str]]) -> None:
         raw_name = (query.get("filename") or [""])[0]

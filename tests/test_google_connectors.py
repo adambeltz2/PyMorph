@@ -8,6 +8,8 @@ import json
 import tempfile
 import threading
 import unittest
+import urllib.error
+import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,6 +19,9 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from pymorph.apis import (
     clean_api_connection,
     fetch_api_table,
+    list_bigquery_datasets,
+    list_bigquery_tables,
+    list_google_sheet_tabs,
     plan_api_export,
     plan_api_request,
     send_api_table,
@@ -105,6 +110,7 @@ BIGQUERY_ROWS = [
 
 class FakeGoogleHandler(BaseHTTPRequestHandler):
     hits: list[dict] = []
+    write_attempts: dict[str, int] = {}
 
     def log_message(self, *args):  # noqa: D102 - keep test output quiet
         return
@@ -142,11 +148,67 @@ class FakeGoogleHandler(BaseHTTPRequestHandler):
         if parsed.path == "/token-denied":
             self._send(400, {"error": "invalid_grant", "error_description": "Invalid JWT Signature."})
             return
+        if parsed.path.startswith("/v4/spreadsheets/") and parsed.path.endswith(":append"):
+            if entry["headers"].get("authorization") != "Bearer test-access-token":
+                self._send(401, {"error": {"code": 401, "message": "Invalid Credentials"}})
+                return
+            parts = parsed.path.split("/")
+            sheet = unquote(parts[3]) if len(parts) > 3 else ""
+            if sheet == "denied":
+                self._send(403, {"error": {"code": 403, "message": "The caller does not have permission"}})
+                return
+            if sheet == "flaky":
+                count = self.__class__.write_attempts.get("flaky", 0) + 1
+                self.__class__.write_attempts["flaky"] = count
+                if count == 1:
+                    self._send(503, {"error": {"code": 503, "message": "Backend unavailable"}})
+                    return
+            body = json.loads(entry["body"] or "{}")
+            self._send(200, {"spreadsheetId": sheet, "updates": {"updatedRows": len(body.get("values") or [])}})
+            return
+        if parsed.path.startswith("/bigquery/v2/projects/") and parsed.path.endswith("/insertAll"):
+            if entry["headers"].get("authorization") != "Bearer test-access-token":
+                self._send(401, {"error": {"code": 401, "message": "Invalid Credentials"}})
+                return
+            parts = parsed.path.split("/")
+            table = parts[-2] if len(parts) > 2 else ""
+            if table == "denied":
+                self._send(403, {"error": {"code": 403, "message": "Access denied"}})
+                return
+            if table == "reject":
+                self._send(
+                    200,
+                    {"insertErrors": [{"index": 1, "errors": [{"reason": "invalid", "message": "no such field: nope"}]}]},
+                )
+                return
+            self._send(200, {})
+            return
         if parsed.path.startswith("/bigquery/v2/projects/") and parsed.path.endswith("/queries"):
             if entry["headers"].get("authorization") != "Bearer test-access-token":
                 self._send(401, {"error": {"code": 401, "message": "Request is missing required authentication credential."}})
                 return
             self._handle_query(entry, parsed)
+            return
+        self._send(404, {"error": {"code": 404, "message": "Unknown test route"}})
+
+    def do_PUT(self):  # noqa: N802
+        entry = self._record("PUT")
+        parsed = urlsplit(self.path)
+        if parsed.path.startswith("/v4/spreadsheets/") and "/values/" in parsed.path:
+            if entry["headers"].get("authorization") != "Bearer test-access-token":
+                self._send(401, {"error": {"code": 401, "message": "Invalid Credentials"}})
+                return
+            parts = parsed.path.split("/")
+            sheet = unquote(parts[3]) if len(parts) > 3 else ""
+            if sheet == "denied":
+                self._send(403, {"error": {"code": 403, "message": "The caller does not have permission"}})
+                return
+            body = json.loads(entry["body"] or "{}")
+            values = body.get("values") or []
+            self._send(
+                200,
+                {"spreadsheetId": sheet, "updatedRows": len(values), "updatedCells": sum(len(row) for row in values)},
+            )
             return
         self._send(404, {"error": {"code": 404, "message": "Unknown test route"}})
 
@@ -215,6 +277,19 @@ class FakeGoogleHandler(BaseHTTPRequestHandler):
             return
         if parsed.path.startswith("/v4/spreadsheets/"):
             parts = parsed.path.split("/")
+            if len(parts) == 4:
+                sheet = unquote(parts[3])
+                if sheet == "denied":
+                    self._send(403, {"error": {"code": 403, "message": "The caller does not have permission", "status": "PERMISSION_DENIED"}})
+                    return
+                self._send(
+                    200,
+                    {
+                        "properties": {"title": "Test Sheet"},
+                        "sheets": [{"properties": {"title": "Orders"}}, {"properties": {"title": "Archive"}}],
+                    },
+                )
+                return
             if len(parts) < 6 or parts[4] != "values":
                 self._send(404, {"error": {"code": 404, "message": "Not found"}})
                 return
@@ -254,6 +329,29 @@ class FakeGoogleHandler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if parsed.path.startswith("/bigquery/v2/projects/"):
+            bq_parts = parsed.path.split("/")
+            if len(bq_parts) == 6 and bq_parts[5] == "datasets":
+                self._send(
+                    200,
+                    {
+                        "datasets": [
+                            {"datasetReference": {"datasetId": "sales", "projectId": bq_parts[4]}},
+                            {"datasetReference": {"datasetId": "logs", "projectId": bq_parts[4]}},
+                        ]
+                    },
+                )
+                return
+            if len(bq_parts) == 8 and bq_parts[5] == "datasets" and bq_parts[7] == "tables":
+                dataset = unquote(bq_parts[6])
+                if dataset == "denied":
+                    self._send(403, {"error": {"code": 403, "message": "Access denied"}})
+                    return
+                self._send(
+                    200,
+                    {"tables": [{"tableReference": {"tableId": "orders", "datasetId": dataset, "projectId": bq_parts[4]}}]},
+                )
+                return
         if parsed.path.startswith("/bigquery/v2/projects/") and "/queries/" in parsed.path:
             job_id = parsed.path.rsplit("/", 1)[-1]
             if job_id == "job-never":
@@ -312,6 +410,7 @@ class GoogleConnectorTests(unittest.TestCase):
 
     def setUp(self):
         FakeGoogleHandler.hits.clear()
+        FakeGoogleHandler.write_attempts.clear()
         clear_token_cache()
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name).resolve()
@@ -733,17 +832,17 @@ class GoogleConnectorTests(unittest.TestCase):
         self.assertEqual(preview["results"][1]["status"], "ok")
         self.assertEqual(preview["results"][1]["row_count"], 2)
         self.assertEqual(preview["results"][2]["status"], "error")
-        self.assertIn("needs a REST API connection", preview["results"][2]["error"])
+        self.assertIn("Turn on Allow writes", preview["results"][2]["error"])
 
         run = run_project(project, str(self.tmp), execute_exports=True)
         self.assertEqual(run["results"][0]["status"], "ok")
         self.assertEqual(run["results"][1]["status"], "ok")
         self.assertEqual(run["results"][2]["status"], "error")
 
-        with self.assertRaisesRegex(StepError, "needs a REST API connection"):
-            plan_api_export(self.connection("google_sheets"), {"method": "POST", "path": "/x"})
-        with self.assertRaisesRegex(StepError, "needs a REST API connection"):
-            send_api_table(self.connection("google_sheets"), {"method": "POST", "path": "/x"}, Table(["id"], [[1]]))
+        with self.assertRaisesRegex(StepError, "Turn on Allow writes"):
+            plan_api_export(self.connection("google_sheets"), {"spreadsheet_id": "sheet123", "range": "A1:D"})
+        with self.assertRaisesRegex(StepError, "Turn on Allow writes"):
+            send_api_table(self.connection("google_sheets"), {"spreadsheet_id": "sheet123", "range": "A1:D"}, Table(["id"], [[1]]))
 
     def test_project_roundtrip_docs_and_bundle_secret_handling(self):
         project = new_project("Google saved")
@@ -794,6 +893,301 @@ class GoogleConnectorTests(unittest.TestCase):
             cleaned = json.loads(archive.read("project.pymorph"))
         self.assertEqual(cleaned["api_connections"][0]["credentials"], "${GOOGLE_SERVICE_ACCOUNT_JSON}")
         self.assertNotIn(b"BEGIN PRIVATE KEY", zip_path.read_bytes())
+
+
+    # -- writes, pickers, and writes in a run --------------------------------
+
+    def test_allow_writes_setting_and_write_scope(self):
+        default = clean_api_connection({"name": "S", "provider": "google_sheets", "credentials": self.credentials()})
+        self.assertIs(default["allow_writes"], False)
+        on = clean_api_connection({"name": "S", "provider": "google_sheets", "credentials": self.credentials(), "allow_writes": True})
+        self.assertIs(on["allow_writes"], True)
+        as_string = clean_api_connection(
+            {"name": "S", "provider": "bigquery", "credentials": self.credentials(), "allow_writes": "true"}
+        )
+        self.assertIs(as_string["allow_writes"], True)
+        for provider in ("rest", "airtable"):
+            other = clean_api_connection({"name": "X", "provider": provider, "allow_writes": True, "token": "tok"})
+            self.assertIs(other["allow_writes"], False)
+
+        FakeGoogleHandler.hits.clear()
+        clear_token_cache()
+        test_api_connection(on)
+        assertion = parse_qs(self.hits("/token")[-1]["body"])["assertion"][0]
+        claims = json.loads(base64.urlsafe_b64decode(assertion.split(".")[1] + "=="))
+        self.assertEqual(claims["scope"], "https://www.googleapis.com/auth/spreadsheets")
+        self.assertIn("write scope", test_api_connection(on)["message"])
+        # Reads still use the read-only scope and a separate cached token.
+        fetch_api_table(self.connection("google_sheets"), {"spreadsheet_id": "sheet123"})
+        self.assertEqual(len(self.hits("/token")), 2)
+        last = parse_qs(self.hits("/token")[-1]["body"])["assertion"][0]
+        last_claims = json.loads(base64.urlsafe_b64decode(last.split(".")[1] + "=="))
+        self.assertEqual(last_claims["scope"], "https://www.googleapis.com/auth/spreadsheets.readonly")
+
+    def test_google_write_plans_validate_without_network(self):
+        off = self.connection("google_sheets")
+        config = {"spreadsheet_id": "sheet123", "range": "Sheet2!A:D"}
+        with self.assertRaisesRegex(StepError, "Turn on Allow writes"):
+            plan_api_export(off, config)
+        self.assertEqual(FakeGoogleHandler.hits, [])
+        sheets = self.connection("google_sheets", allow_writes=True)
+        method, safe = plan_api_export(sheets, config)
+        self.assertEqual(method, "POST")
+        self.assertIn("/v4/spreadsheets/sheet123/values/", safe)
+        self.assertTrue(safe.endswith(":append"))
+        method, safe = plan_api_export(sheets, {**config, "write_mode": "update", "value_input": "user_entered"})
+        self.assertEqual(method, "PUT")
+        self.assertTrue(unquote(safe).endswith("/values/Sheet2!A:D"))
+        bigquery = self.connection("bigquery", allow_writes=True)
+        method, safe = plan_api_export(bigquery, {"table": "sales.orders"})
+        self.assertEqual(method, "POST")
+        self.assertTrue(safe.endswith("/bigquery/v2/projects/key-proj/datasets/sales/tables/orders/insertAll"))
+        _method, safe = plan_api_export(bigquery, {"table": "other.ds.t", "project": "ignored"})
+        self.assertIn("/projects/other/datasets/ds/tables/t/insertAll", safe)
+        cases = [
+            ({}, "Enter the Google Sheet ID"),
+            ({"spreadsheet_id": "sheet123"}, "Enter the Google Sheet range"),
+            ({**config, "write_mode": "merge"}, "Append rows or Update range"),
+            ({**config, "value_input": "html"}, "Raw or User-entered"),
+            ({"spreadsheet_id": "sheet123", "range": "A1:D", "retries": 9}, "Request retries"),
+        ]
+        for overrides, message in cases:
+            with self.subTest(config=overrides):
+                with self.assertRaisesRegex(StepError, message):
+                    plan_api_export(sheets, overrides)
+        for target, message in [
+            ({}, "Enter the BigQuery table"),
+            ({"table": "justtable"}, "dataset.table"),
+            ({"table": "bad name.orders"}, "dataset name"),
+            ({"table": "sales.orders", "retries": 9}, "Request retries"),
+        ]:
+            with self.subTest(target=target):
+                with self.assertRaisesRegex(StepError, message):
+                    plan_api_export(bigquery, target)
+        airtable = clean_api_connection({"name": "AT", "provider": "airtable", "token": "pat"})
+        with self.assertRaisesRegex(StepError, "REST API or Google connection"):
+            plan_api_export(airtable, {"table": "x"})
+        self.assertEqual(FakeGoogleHandler.hits, [])
+
+    def test_sheets_append_and_update_send_rows(self):
+        conn = self.connection("google_sheets", allow_writes=True)
+        table = Table(["id", "name", "amount", "active"], [[1, "Ann", 10.5, True], [2, "Bob", None, False]])
+        FakeGoogleHandler.hits.clear()
+        clear_token_cache()
+        method, safe, count = send_api_table(
+            conn, {"spreadsheet_id": "sheet123", "range": "Sheet2!A:D"}, table, sleep=self.sleep
+        )
+        self.assertEqual((method, count), ("POST", 2))
+        self.assertTrue(safe.endswith(":append"))
+        hit = self.hits("/v4/spreadsheets/")[-1]
+        query = parse_qs(urlsplit(hit["path"]).query)
+        self.assertEqual(query["valueInputOption"], ["RAW"])
+        self.assertEqual(query["insertDataOption"], ["INSERT_ROWS"])
+        self.assertEqual(
+            json.loads(hit["body"]),
+            {"majorDimension": "ROWS", "values": [[1, "Ann", 10.5, True], [2, "Bob", "", False]]},
+        )
+        self.assertEqual(hit["headers"]["authorization"], "Bearer test-access-token")
+        assertion = parse_qs(self.hits("/token")[-1]["body"])["assertion"][0]
+        claims = json.loads(base64.urlsafe_b64decode(assertion.split(".")[1] + "=="))
+        self.assertEqual(claims["scope"], "https://www.googleapis.com/auth/spreadsheets")
+
+        method, safe, count = send_api_table(
+            conn,
+            {"spreadsheet_id": "sheet123", "range": "Sheet2!A1:D", "write_mode": "update", "value_input": "user_entered"},
+            table,
+            sleep=self.sleep,
+        )
+        self.assertEqual((method, count), ("PUT", 2))
+        hit = self.hits("/v4/spreadsheets/")[-1]
+        self.assertEqual(hit["method"], "PUT")
+        self.assertEqual(parse_qs(urlsplit(hit["path"]).query)["valueInputOption"], ["USER_ENTERED"])
+        sent = json.loads(hit["body"])["values"]
+        self.assertEqual(sent[0], ["id", "name", "amount", "active"])
+        self.assertEqual(sent[1], [1, "Ann", 10.5, True])
+        self.assertEqual(sent[2], [2, "Bob", "", False])
+        # The write token is cached between sends.
+        self.assertEqual(len(self.hits("/token")), 1)
+
+        with self.assertRaisesRegex(StepError, "There are no rows to send to Google Sheets"):
+            send_api_table(conn, {"spreadsheet_id": "sheet123", "range": "Sheet2!A:D"}, Table(["id"], []))
+        _method, _safe, header_only = send_api_table(
+            conn, {"spreadsheet_id": "sheet123", "range": "Sheet2!A1:D", "write_mode": "update"}, Table(["id", "name"], [])
+        )
+        self.assertEqual(header_only, 0)
+
+    def test_sheets_write_retries_and_errors_hide_secrets(self):
+        conn = self.connection("google_sheets", allow_writes=True)
+        table = Table(["id"], [[1]])
+        method, _safe, count = send_api_table(
+            conn, {"spreadsheet_id": "flaky", "range": "Sheet2!A:D", "retries": 1}, table, sleep=self.sleep
+        )
+        self.assertEqual((method, count), ("POST", 1))
+        self.assertEqual(self.sleeps, [0.5])
+        self.assertEqual(len([hit for hit in self.hits("/v4/spreadsheets/flaky") if hit["method"] == "POST"]), 2)
+        with self.assertRaisesRegex(
+            StepError, r"Google Sheets request failed \(HTTP 403\): The caller does not have permission"
+        ) as caught:
+            send_api_table(conn, {"spreadsheet_id": "denied", "range": "Sheet2!A:D"}, table)
+        self.assertNotIn("PRIVATE KEY", str(caught.exception))
+        self.assertNotIn("test-access-token", str(caught.exception))
+
+    def test_bigquery_insert_send_and_errors(self):
+        conn = self.connection("bigquery", allow_writes=True)
+        table = Table(["id", "name", "active"], [[1, "Ann", True], [2, "Bob", False]])
+        FakeGoogleHandler.hits.clear()
+        clear_token_cache()
+        method, safe, count = send_api_table(conn, {"table": "sales.orders"}, table, sleep=self.sleep)
+        self.assertEqual((method, count), ("POST", 2))
+        self.assertTrue(safe.endswith("/bigquery/v2/projects/key-proj/datasets/sales/tables/orders/insertAll"))
+        hit = self.hits("/insertAll")[-1]
+        self.assertEqual(
+            json.loads(hit["body"]),
+            {
+                "rows": [
+                    {"json": {"id": 1, "name": "Ann", "active": True}},
+                    {"json": {"id": 2, "name": "Bob", "active": False}},
+                ]
+            },
+        )
+        assertion = parse_qs(self.hits("/token")[-1]["body"])["assertion"][0]
+        claims = json.loads(base64.urlsafe_b64decode(assertion.split(".")[1] + "=="))
+        self.assertEqual(claims["scope"], "https://www.googleapis.com/auth/bigquery.insertdata")
+        with self.assertRaisesRegex(StepError, "BigQuery insert failed: row 2: no such field: nope"):
+            send_api_table(conn, {"table": "sales.reject"}, table)
+        with self.assertRaisesRegex(StepError, r"BigQuery request failed \(HTTP 403\): Access denied") as caught:
+            send_api_table(conn, {"table": "sales.denied"}, table)
+        self.assertNotIn("test-access-token", str(caught.exception))
+        with self.assertRaisesRegex(StepError, "There are no rows to send to BigQuery"):
+            send_api_table(conn, {"table": "sales.orders"}, Table(["id"], []))
+
+    def test_picker_helpers_list_sheet_tabs_and_bigquery_tables(self):
+        sheets = self.connection("google_sheets")
+        self.assertEqual(list_google_sheet_tabs(sheets, "sheet123"), ["Orders", "Archive"])
+        self.assertEqual(
+            list_google_sheet_tabs(sheets, "https://docs.google.com/spreadsheets/d/sheet123/edit"),
+            ["Orders", "Archive"],
+        )
+        with self.assertRaisesRegex(StepError, "Enter the Google Sheet ID"):
+            list_google_sheet_tabs(sheets, "")
+        with self.assertRaisesRegex(StepError, r"Google Sheets request failed \(HTTP 403\)"):
+            list_google_sheet_tabs(sheets, "denied")
+        bigquery = self.connection("bigquery")
+        self.assertEqual(list_bigquery_datasets(bigquery), ["sales", "logs"])
+        self.assertEqual(list_bigquery_datasets(bigquery, "other-proj"), ["sales", "logs"])
+        self.assertEqual(list_bigquery_tables(bigquery, "", "sales"), ["orders"])
+        with self.assertRaisesRegex(StepError, "dataset name has characters"):
+            list_bigquery_tables(bigquery, "", "bad name")
+        with self.assertRaisesRegex(StepError, r"BigQuery request failed \(HTTP 403\): Access denied"):
+            list_bigquery_tables(bigquery, "", "denied")
+
+    def test_google_write_runner_preview_run_and_docs_mask_secrets(self):
+        (self.tmp / "rows.csv").write_text("id,name\n1,Ann\n2,Bob\n", encoding="utf-8")
+        project = normalize_project(
+            {
+                "name": "Google write flow",
+                "api_connections": [
+                    {
+                        "name": "Sheet writer",
+                        "provider": "google_sheets",
+                        "base_url": self.base,
+                        "credentials": self.credentials(),
+                        "allow_writes": True,
+                    }
+                ],
+                "steps": [
+                    {"id": "src", "type": "source", "name": "Rows", "config": {"path": "rows.csv"}},
+                    {
+                        "id": "send",
+                        "type": "api_export",
+                        "name": "Send rows",
+                        "config": {"connection": "api_conn_1", "spreadsheet_id": "sheet123", "range": "Sheet2!A:D"},
+                    },
+                ],
+            }
+        )
+        preview = run_project(project, str(self.tmp), execute_exports=False)
+        self.assertEqual(preview["results"][1]["status"], "ok")
+        self.assertIn("Preview does not send the table", " ".join(preview["results"][1].get("warnings") or []))
+        self.assertEqual(self.hits(":append"), [])
+
+        run = run_project(project, str(self.tmp), execute_exports=True)
+        self.assertEqual(run["results"][1]["status"], "ok")
+        self.assertTrue(run["results"][1]["exported"])
+        self.assertEqual(run["results"][1]["export_rows"], 2)
+        self.assertTrue(str(run["results"][1]["export_target"]).endswith(":append"))
+        hit = self.hits(":append")[-1]
+        self.assertEqual(json.loads(hit["body"])["values"], [[1, "Ann"], [2, "Bob"]])
+
+        saved, saved_path = save_project_file(project, str(self.tmp / "write.pymorph"))
+        docs = workflow_markdown(saved, str(self.tmp))
+        self.assertIn("Sheet writer", docs)
+        self.assertNotIn("BEGIN PRIVATE KEY", docs)
+        self.assertNotIn("pymorph-test@example.iam.gserviceaccount.com", docs)
+        self.assertNotIn("test-access-token", docs)
+        bundle = export_project_bundle(saved_path, self.tmp / "write.zip")
+        raw = bundle.read_bytes()
+        self.assertNotIn(b"BEGIN PRIVATE KEY", raw)
+        self.assertNotIn(b"test-access-token", raw)
+        with zipfile.ZipFile(bundle) as archive:
+            cleaned = json.loads(archive.read("project.pymorph"))
+        self.assertEqual(cleaned["api_connections"][0]["credentials"], "")
+        self.assertTrue(cleaned["api_connections"][0]["allow_writes"])
+
+
+    def test_server_sample_and_picker_routes(self):
+        from tests.support import AppServer
+
+        server = AppServer().start()
+        try:
+            def post(route: str, payload: dict) -> tuple[int, dict]:
+                request = urllib.request.Request(
+                    server.base + route,
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(request, timeout=15) as response:
+                        return response.status, json.loads(response.read().decode("utf-8"))
+                except urllib.error.HTTPError as exc:
+                    return exc.code, json.loads(exc.read().decode("utf-8"))
+
+            conn = {
+                "id": "g",
+                "name": "Google",
+                "provider": "google_sheets",
+                "base_url": self.base,
+                "credentials": self.credentials(),
+            }
+            status, payload = post(
+                "/api/apis/picker", {"connection": conn, "what": "sheets", "spreadsheet_id": "sheet123"}
+            )
+            self.assertEqual((status, payload["items"]), (200, ["Orders", "Archive"]))
+            status, payload = post(
+                "/api/apis/sample",
+                {"connection": conn, "config": {"spreadsheet_id": "sheet123", "range": "Sheet1!A1:D"}},
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["columns"], ["id", "name", "amount", "active"])
+            self.assertEqual(payload["row_count"], 3)
+            self.assertEqual(len(payload["rows"]), 3)
+            self.assertNotIn("PRIVATE KEY", json.dumps(payload))
+            self.assertNotIn("test-access-token", json.dumps(payload))
+
+            rest = {"name": "REST", "base_url": self.base, "auth_type": "none"}
+            status, error = post("/api/apis/sample", {"connection": rest, "config": {}})
+            self.assertEqual(status, 400)
+            self.assertIn("Google and Airtable", error["error"])
+            status, error = post("/api/apis/picker", {"connection": rest, "what": "sheets", "spreadsheet_id": "x"})
+            self.assertEqual(status, 400)
+            self.assertIn("Google Sheets connection", error["error"])
+            status, error = post("/api/apis/picker", {"connection": conn, "what": "nope"})
+            self.assertEqual(status, 400)
+            self.assertIn("Choose sheets", error["error"])
+        finally:
+            server.stop()
 
 
 if __name__ == "__main__":

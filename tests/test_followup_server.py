@@ -199,11 +199,11 @@ class ServerFollowupTests(unittest.TestCase):
     def test_help_and_changelog_endpoints(self):
         status, payload = self.request("GET", "/api/help")
         self.assertEqual(status, 200)
-        self.assertEqual(payload["version"], "0.5.0")
+        self.assertEqual(payload["version"], "0.6.0")
         self.assertIn("Install PyMorph Studio on Windows, macOS, and Linux", payload["tutorial"])
         self.assertIn("08_text_dates_ranking.pymorph", payload["tutorial_projects"])
         self.assertIn("## Project 08", payload["tutorial_projects"])
-        self.assertIn("## 0.5.0", payload["changelog"])
+        self.assertIn("## 0.6.0", payload["changelog"])
         self.assertIn("## 0.4.0", payload["changelog"])
         self.assertIn("## 0.3.0", payload["changelog"])
 

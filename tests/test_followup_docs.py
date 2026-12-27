@@ -131,11 +131,11 @@ class DocsAndReleaseTests(unittest.TestCase):
 
     def test_changelog_and_versions(self):
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        for version in ("## 0.5.0", "## 0.4.0", "## 0.3.0", "## 0.2.0", "## 0.1.0"):
+        for version in ("## 0.6.0", "## 0.5.0", "## 0.4.0", "## 0.3.0", "## 0.2.0", "## 0.1.0"):
             self.assertIn(version, changelog)
-        self.assertEqual(pymorph.__version__, "0.5.0")
+        self.assertEqual(pymorph.__version__, "0.6.0")
         pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.5.0"', pyproject)
+        self.assertIn('version = "0.6.0"', pyproject)
         for pack in ("mysql", "sqlserver", "cloud", "secrets", "browser", "build"):
             self.assertIn(f"{pack} =", pyproject)
         self.assertNotIn("0.2.0", TUTORIAL.read_text(encoding="utf-8"))

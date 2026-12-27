@@ -770,7 +770,7 @@ class BrowserFollowupUITests(unittest.TestCase):
         self.assertEqual(bq_config.get("location"), "EU")
         self.assertEqual(bq_config.get("max_rows"), 250)
 
-        # Send to API accepts REST connections only, so it does not offer the Google ones.
+        # Send to API does not offer Google connections with Allow writes off.
         page.click("#sidebarAddBtn")
         page.wait_for_selector("#modalRoot [data-type='api_export']")
         page.click("#modalRoot [data-type='api_export']")
@@ -790,6 +790,156 @@ class BrowserFollowupUITests(unittest.TestCase):
         self.assertEqual(steps["Load from Team Sheet"]["config"]["value_render"], "formatted")
         self.assertEqual(steps["Load from Warehouse"]["config"]["sql"], "SELECT 1 AS one")
         self.assertEqual(steps["Load from Warehouse"]["config"]["max_rows"], 250)
+
+    def test_airtable_shared_connections_and_google_send_ui(self):
+        page = self.page
+        projects_dir = self.home / "projects"
+        projects_dir.mkdir(parents=True, exist_ok=True)
+        (projects_dir / "airtable_ui_sales.csv").write_text("id,amount\n1,10\n", encoding="utf-8")
+        project_path = "projects/ui_followup_shared.pymorph"
+        page.evaluate(
+            """async () => {
+                const google = (id, name, allowWrites) => ({
+                    id, name, provider: 'google_sheets', auth_type: 'service_account', base_url: '',
+                    credentials: '${GOOGLE_SHEET_KEY}', token: '', username: '', password: '',
+                    header_name: '', header_value: '', headers: [], timeout_seconds: 30,
+                    verify_tls: true, allow_writes: allowWrites
+                });
+                const project = {
+                    version: 1, name: 'Shared Test', description: '', params: [], connections: [],
+                    api_connections: [google('api_sheet_write', 'Sheet writer', true), google('api_sheet_read', 'Sheet reader', false)],
+                    steps: [{ id: 'src', type: 'source', name: 'Load sales', config: { path: 'airtable_ui_sales.csv', format: 'csv' } }],
+                    groups: [], notes: []
+                };
+                await postJson('/api/project/save', { project, path: 'projects/ui_followup_shared.pymorph' });
+            }"""
+        )
+        self.open_via_api(project_path)
+
+        # The connection list marks write access.
+        page.click("#apisBtn")
+        page.wait_for_selector("#modalRoot [data-action='api-add']")
+        self.assertIn("writes on", page.locator("#modalRoot .conn-row", has_text="Sheet writer").inner_text())
+        self.assertIn("read-only", page.locator("#modalRoot .conn-row", has_text="Sheet reader").inner_text())
+
+        # Create an Airtable connection and save it to the shared list only.
+        page.click("#modalRoot [data-action='api-add']")
+        page.wait_for_selector("#apiProvider")
+        page.fill("#apiConnName", "Team Airtable")
+        page.select_option("#apiProvider", "airtable")
+        page.wait_for_selector("#apiToken")
+        self.assertIsNone(page.query_selector("#apiCredentials"))
+        self.assertIsNone(page.query_selector("#apiGoogleAllowWrites"))
+        page.fill("#apiToken", "${AIRTABLE_TOKEN}")
+        page.click("#apiSharedSaveBtn")
+        self.wait_text("#modalRoot .conn-test.ok", "Saved “Team Airtable” to shared connections.")
+        self.assertFalse(page.evaluate("() => state.project.api_connections.some((item) => item.name === 'Team Airtable')"))
+
+        # The shared list rejects a plain token.
+        page.fill("#apiToken", "patPlainSecret123")
+        page.click("#apiSharedSaveBtn")
+        self.wait_text("#modalRoot .conn-test.error", "keep the Bearer token by reference")
+        self.assertFalse(page.evaluate("() => state.project.api_connections.some((item) => item.name === 'Team Airtable')"))
+        self.close_modal()
+
+        # Add the shared copy to the project and use it in a Load from API step.
+        page.click("#apisBtn")
+        page.wait_for_selector("#modalRoot .conn-row [data-action='api-shared-add']")
+        shared_row = page.locator("#modalRoot .conn-row", has_text="Team Airtable")
+        self.assertIn("Airtable", shared_row.inner_text())
+        shared_row.locator("[data-action='api-shared-add']").click()
+        self.wait_text("#toastRoot", "Added shared connection “Team Airtable” to this project.")
+        airtable = page.evaluate("() => state.project.api_connections.find((item) => item.name === 'Team Airtable')")
+        self.assertEqual(airtable.get("provider"), "airtable")
+        self.assertEqual(airtable.get("auth_type"), "bearer")
+        self.assertEqual(airtable.get("token"), "${AIRTABLE_TOKEN}")
+        self.assertFalse(airtable.get("allow_writes"))
+        use_button = f"#modalRoot [data-action='api-use'][data-id='{airtable['id']}']"
+        page.wait_for_selector(use_button)
+        page.click(use_button)
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        page.wait_for_selector("#apiAirtableBase")
+        self.assertIsNotNone(page.query_selector("#apiAirtableTable"))
+        self.assertIsNotNone(page.query_selector("#apiAirtableView"))
+        self.assertIsNotNone(page.query_selector("#apiAirtableMaxRows"))
+        self.assertIsNotNone(page.query_selector("#apiSampleBtn"))
+        page.fill("#apiAirtableBase", "appAbC123")
+        page.fill("#apiAirtableTable", "Orders")
+        page.fill("#apiAirtableView", "viwMain")
+        page.fill("#apiAirtableMaxRows", "25")
+        air_config = page.evaluate(
+            "() => { const step = state.project.steps.find((item) => item.name === 'Load from Team Airtable'); return step && step.config; }"
+        )
+        self.assertEqual(air_config.get("base_id"), "appAbC123")
+        self.assertEqual(air_config.get("table"), "Orders")
+        self.assertEqual(air_config.get("view"), "viwMain")
+        self.assertEqual(air_config.get("max_rows"), 25)
+
+        # Turn Allow writes off: Send to API offers no Google connection.
+        page.click("#apisBtn")
+        page.wait_for_selector("#modalRoot [data-action='api-add']")
+        page.locator("#modalRoot .conn-row", has_text="Sheet writer").locator("[data-action='api-edit']").click()
+        page.wait_for_selector("#apiGoogleAllowWrites")
+        self.assertTrue(page.is_checked("#apiGoogleAllowWrites"))
+        page.uncheck("#apiGoogleAllowWrites")
+        page.click("#apiSaveBtn")
+        page.wait_for_function("() => state.project.api_connections.find((item) => item.id === 'api_sheet_write')?.allow_writes === false")
+        self.close_modal()
+        page.click("#sidebarAddBtn")
+        page.wait_for_selector("#modalRoot [data-type='api_export']")
+        page.click("#modalRoot [data-type='api_export']")
+        page.wait_for_selector(".step-link.is-selected")
+        self.wait_text("#inspectorScroll", "Send to API needs a REST API connection or a Google connection with Allow writes on")
+
+        # Turn Allow writes back on: Send to API offers the writer and shows the Sheets form.
+        page.click("#apisBtn")
+        page.wait_for_selector("#modalRoot [data-action='api-add']")
+        page.locator("#modalRoot .conn-row", has_text="Sheet writer").locator("[data-action='api-edit']").click()
+        page.wait_for_selector("#apiGoogleAllowWrites")
+        page.check("#apiGoogleAllowWrites")
+        page.click("#apiSaveBtn")
+        page.wait_for_function("() => state.project.api_connections.find((item) => item.id === 'api_sheet_write')?.allow_writes === true")
+        self.close_modal()
+        page.wait_for_selector("#apiExportConnection")
+        options = page.eval_on_selector_all("#apiExportConnection option", "els => els.map((el) => el.textContent)")
+        self.assertTrue(any("Sheet writer" in text and "writes on" in text for text in options))
+        self.assertFalse(any("Sheet reader" in text for text in options))
+        page.select_option("#apiExportConnection", "api_sheet_write")
+        page.wait_for_selector("#apiExportSpreadsheetId")
+        self.wait_text("#inspectorScroll", "Preview does not send the table.")
+        page.fill("#apiExportSpreadsheetId", "sheet-123")
+        page.fill("#apiExportSheetRange", "WriteCheck!A:D")
+        page.select_option("#apiExportWriteMode", "update")
+        page.select_option("#apiExportValueInput", "user_entered")
+        export_config = page.evaluate(
+            "() => { const step = state.project.steps.find((item) => item.type === 'api_export'); return step && step.config; }"
+        )
+        self.assertEqual(export_config.get("connection"), "api_sheet_write")
+        self.assertEqual(export_config.get("spreadsheet_id"), "sheet-123")
+        self.assertEqual(export_config.get("range"), "WriteCheck!A:D")
+        self.assertEqual(export_config.get("write_mode"), "update")
+        self.assertEqual(export_config.get("value_input"), "user_entered")
+
+        with page.expect_response(lambda r: "/api/project/save" in r.url and r.request.method == "POST") as save_info:
+            page.click("#saveBtn")
+        self.assertEqual(save_info.value.status, 200)
+        saved = json.loads(self.abs_path(project_path).read_text(encoding="utf-8"))
+        connections = {item["name"]: item for item in saved["api_connections"]}
+        self.assertTrue(connections["Sheet writer"]["allow_writes"])
+        self.assertFalse(connections["Sheet reader"]["allow_writes"])
+        self.assertEqual(connections["Team Airtable"]["token"], "${AIRTABLE_TOKEN}")
+        export_step = next(item for item in saved["steps"] if item["type"] == "api_export")
+        self.assertEqual(export_step["config"]["write_mode"], "update")
+        self.assertEqual(export_step["config"]["value_input"], "user_entered")
+
+        # Clean up the shared entry so other tests in this class start clean.
+        page.evaluate(
+            """async () => {
+                const data = await api('/api/apis/shared');
+                const item = (data.connections || []).find((entry) => entry.name === 'Team Airtable');
+                if (item) await postJson('/api/apis/shared/delete', { id: item.id });
+            }"""
+        )
 
     def test_accessibility_modal_focus_contrast_and_css(self):
         page = self.page

@@ -6,7 +6,7 @@ This guide checks one real webhook alert and one real email from a `pymorph run`
 
 **What you need:**
 
-- PyMorph Studio 0.5.0 or the current `main` branch.
+- PyMorph Studio 0.6.0 or the current `main` branch.
 - A saved project that exports a file, and a copy with a missing input file to make the run fail.
 - A webhook URL: a Slack incoming webhook, a Teams webhook, or a JSON receiver.
 - An email address and SMTP settings in the task or service environment: `PYMORPH_SMTP_HOST`, `PYMORPH_SMTP_PORT`, `PYMORPH_SMTP_USER`, `PYMORPH_SMTP_PASSWORD`, `PYMORPH_SMTP_FROM`, and `PYMORPH_SMTP_TLS`. See [deploy/README.md](../deploy/README.md).

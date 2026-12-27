@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TextIO
 
+from .apis import clean_api_connection, test_api_connection
 from .alerts import (
     alert_summary,
     send_alert,
@@ -361,6 +362,76 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
     return 0
+
+
+def connections_main(argv: list[str] | None = None) -> int:
+    """Check saved API connections from the terminal.
+
+    pymorph connections test PROJECT [--name NAME] [--base-dir DIR] [--json]
+    """
+    parser = argparse.ArgumentParser(
+        prog="pymorph connections",
+        description="Test the API connections saved in a PyMorph Studio project.",
+    )
+    subparsers = parser.add_subparsers(dest="command")
+    test = subparsers.add_parser("test", help="Test one or every API connection in a project")
+    test.add_argument("project", help="Path to the .pymorph project file")
+    test.add_argument("--name", default="", metavar="NAME", help="Only test the connection with this name")
+    test.add_argument("--base-dir", default="", metavar="DIR", help="Folder for .env files and key paths (default: the project folder)")
+    test.add_argument("--json", action="store_true", help="Print the results as JSON")
+    try:
+        args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    except SystemExit as exc:
+        return int(exc.code or 0)
+    if args.command != "test":
+        parser.print_help()
+        return 2
+    project_path = Path(args.project).expanduser()
+    if not project_path.exists() or not project_path.is_file():
+        print(f"Error: project file not found: {project_path}", file=sys.stderr)
+        return 2
+    try:
+        project = load_project_file(str(project_path))
+    except MorphError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    connections = [item for item in (project.get("api_connections") or []) if isinstance(item, dict)]
+    if not connections:
+        print("Error: this project has no API connections.", file=sys.stderr)
+        return 2
+    wanted = str(args.name or "").strip().lower()
+    if wanted:
+        connections = [item for item in connections if str(item.get("name") or "").strip().lower() == wanted]
+        if not connections:
+            print(f"Error: no API connection named '{args.name}'.", file=sys.stderr)
+            return 2
+    if args.base_dir:
+        base_dir = str(Path(args.base_dir).expanduser().resolve())
+        if not Path(base_dir).is_dir():
+            print(f"Error: base folder not found: {base_dir}", file=sys.stderr)
+            return 2
+    else:
+        base_dir = str(project_path.resolve().parent)
+    results: list[dict[str, Any]] = []
+    failed = 0
+    for item in connections:
+        name = str(item.get("name") or item.get("id") or "API connection")
+        entry: dict[str, Any] = {"id": str(item.get("id") or ""), "name": name, "provider": str(item.get("provider") or "rest")}
+        try:
+            tested = test_api_connection(clean_api_connection(item), base_dir)
+            entry.update({"ok": True, "message": str(tested.get("message") or "Connection works.")})
+        except MorphError as exc:
+            failed += 1
+            entry.update({"ok": False, "message": str(exc)})
+        results.append(entry)
+    if args.json:
+        print(json.dumps({"project": str(project_path), "ok": failed == 0, "results": results}, ensure_ascii=False))
+    else:
+        print(f"PyMorph Studio - API connections: {project_path}")
+        for entry in results:
+            print(f"[{'OK' if entry['ok'] else 'FAIL'}] {entry['name']}: {entry['message']}")
+        print(f"{len(results) - failed} OK, {failed} failed.")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

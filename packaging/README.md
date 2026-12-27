@@ -48,7 +48,7 @@ The app server opens the browser at `http://127.0.0.1:3000`. The bundled app rea
 
 ## Release workflow and signing
 
-`.github/workflows/release.yml` builds the app on Ubuntu, Windows, and macOS when you push a tag that starts with `v` (for example `v0.5.0`), or when you start it by hand. It uploads three artifacts (`pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, `pymorph-studio-macos.zip`), pushes the Docker image to `ghcr.io/<owner>/<repo>`, and creates a GitHub release with the bundles attached.
+`.github/workflows/release.yml` builds the app on Ubuntu, Windows, and macOS when you push a tag that starts with `v` (for example `v0.6.0`), or when you start it by hand. It uploads three artifacts (`pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, `pymorph-studio-macos.zip`), pushes the Docker image to `ghcr.io/<owner>/<repo>`, and creates a GitHub release with the bundles attached.
 
 Signing is optional. Add these repository secrets:
 
