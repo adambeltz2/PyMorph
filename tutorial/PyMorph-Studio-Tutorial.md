@@ -1071,6 +1071,8 @@ The alert body matches a schedule alert, with `"trigger": "cli"`. The CLI sends 
 pymorph run projects/sales.pymorph --alert-webhook https://example.test/hook --alert-format slack --alert-on-success
 ```
 
+- **Live check:** follow [Manual Check: Live Alerts](Manual-Check-Live-Alerts.md) to check real webhook and email alerts from a Task Scheduler or systemd timer run.
+
 Windows Task Scheduler:
 
 1. Open **Task Scheduler** and click **Create Task**.
