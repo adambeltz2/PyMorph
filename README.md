@@ -74,7 +74,7 @@ The app opens at <http://127.0.0.1:3000> and opens your default browser. Press C
 - `pymorph --no-browser` starts the app without opening a browser.
 - `pymorph --port 3001` uses another port.
 - `pymorph --check` checks Python, the required packages, write access, and the port.
-- `pymorph verify` checks the app that is running it: packages, app files, the local server (health route, page, script, and demo preview), and a small workflow with an export. Run it on a source install, a bundle (`pymorph-studio verify`), or inside the Docker image (`docker run --rm IMAGE pymorph verify`). It uses temporary folders and a free port, and it does not touch saved projects.
+- `pymorph verify` checks the app that is running it: packages, app files, the local server (health route, page, script, and demo preview), and a small workflow with an export. Run it on a source install, a bundle (`pymorph-studio verify`), or inside the Docker image (`docker run --rm IMAGE pymorph verify`). It uses temporary folders and a free port, and it does not touch saved projects. The release workflow runs it on each bundle and on the Docker image; on 27 December 2026 it passed for the Linux, Windows, and macOS bundles and the Docker image.
 - `./start-pymorph.sh` (macOS and Linux) or `start-pymorph.bat` (Windows) starts the app with one click. Install first.
 
 ## Tutorial

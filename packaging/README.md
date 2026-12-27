@@ -87,7 +87,7 @@ Quick manual checks are still useful:
 ./dist/pymorph-studio/pymorph-studio --port 3987 --no-browser
 ```
 
-Open `http://127.0.0.1:3987` to check the page in a browser. On Windows, run `dist\pymorph-studio\pymorph-studio.exe` with the same arguments. The release workflow runs `verify` on each unpacked bundle before it uploads the bundle.
+Open `http://127.0.0.1:3987` to check the page in a browser. On Windows, run `dist\pymorph-studio\pymorph-studio.exe` with the same arguments. The release workflow runs `verify` on each unpacked bundle before it uploads the bundle. A manual run of the release workflow on `main` on 27 December 2026 passed `verify` on the Linux, Windows, and macOS bundles.
 
 ## Related files
 

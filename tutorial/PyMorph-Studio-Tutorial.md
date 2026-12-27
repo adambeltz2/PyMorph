@@ -1495,8 +1495,8 @@ The workflow also has a `live-databases` job on `ubuntu-latest`. It starts MySQL
 
 `.github/workflows/release.yml` runs when you push a tag that starts with `v` (for example `v0.5.0`) or when you start it by hand. It has four jobs:
 
-1. **build-bundles** builds the PyInstaller app on Ubuntu, Windows, and macOS, and uploads `pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, and `pymorph-studio-macos.zip`.
-2. **docker** builds the root `Dockerfile` and pushes it to `ghcr.io/<owner>/<repo>` with the tag name and `latest` on tag pushes. It uses the workflow `GITHUB_TOKEN`.
+1. **build-bundles** builds the PyInstaller app on Ubuntu, Windows, and macOS, runs `pymorph verify` on each unpacked bundle, and uploads `pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, and `pymorph-studio-macos.zip`.
+2. **docker** builds the root `Dockerfile`, runs `pymorph verify` in the image and a start check on `/api/health`, and pushes it to `ghcr.io/<owner>/<repo>` with the tag name and `latest` on tag pushes. It uses the workflow `GITHUB_TOKEN`.
 3. **live-databases** runs the MySQL and SQL Server live tests against service containers, as in CI. The release starts only when this job passes.
 4. **release** creates a GitHub Release for the tag and attaches the three bundles. The release notes record the live MySQL and SQL Server result, list the Docker image name, and remind you to check signing.
 
@@ -1552,7 +1552,7 @@ docker run --rm IMAGE pymorph verify        # Docker image
 pymorph verify                              # source install
 ```
 
-`pymorph verify` checks the app that is running it. It tests Python and the required packages, write access in a temporary folder, app files (interface, demo project, tutorial, and changelog), the local server on a free loopback port (health route, page, script, and demo preview), and a small CSV workflow with an export. It uses temporary folders and does not open the browser or touch saved projects. It prints `[OK]` or `[FAIL]` for each check and exits 0 when every check passes. The release workflow runs `pymorph verify` on each unpacked bundle and on the Docker image before it publishes them.
+`pymorph verify` checks the app that is running it. It tests Python and the required packages, write access in a temporary folder, app files (interface, demo project, tutorial, and changelog), the local server on a free loopback port (health route, page, script, and demo preview), and a small CSV workflow with an export. It uses temporary folders and does not open the browser or touch saved projects. It prints `[OK]` or `[FAIL]` for each check and exits 0 when every check passes. The release workflow runs `pymorph verify` on each unpacked bundle and on the Docker image before it publishes them. A manual run on `main` on 27 December 2026 passed `verify` on the Linux, Windows, and macOS bundles and on the Docker image, and the Docker start check passed.
 
 ### Automated browser tests and performance tests
 

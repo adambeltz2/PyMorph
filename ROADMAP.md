@@ -2,25 +2,25 @@
 
 This file lists the next steps for PyMorph Studio. Do the steps in order. Each step says why it matters and how to know it is done.
 
-## Where the project is now (26 December 2026)
+## Where the project is now (27 December 2026)
 
 - Version 0.5.0 is released on GitHub. Tag `v0.5.0` has the three bundles (`pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, `pymorph-studio-macos.zip`) and the Docker image `ghcr.io/adambeltz2/pymorph` (tags `0.5.0`, `0.5`, `latest`). The bundles are unsigned because no signing secrets are set.
 - CI is green on Linux, Windows, and macOS with Python 3.10 to 3.13, plus the `browser`, `performance`, and live MySQL and SQL Server jobs.
 - The 0.5.0 steps are done and released:
   1. This roadmap is updated.
-  2. Release check: the release, its three bundles, and the GHCR tags exist. The Linux bundle was downloaded, passed `--version` and `--check`, and served the health endpoint and browser page. The Windows and macOS bundles still need a start check on those systems, and the Docker image needs a start check on a computer with Docker.
+  2. Release check: the release, its three bundles, and the GHCR tags exist. The Linux bundle was downloaded, passed `--version` and `--check`, and served the health endpoint and browser page. On 27 December 2026, a manual run of `.github/workflows/release.yml` on `main` (run 6) passed `pymorph verify` on the unpacked Linux, Windows, and macOS bundles and on the Docker image. The Docker job also started the container and got a healthy `/api/health` reply.
   3. **Headless scheduler (the first 0.5.0 feature):** `pymorph schedule run` runs saved schedules without the browser or web app. It uses the same schedules, run lock, run guard, history, and alerts as the app. `--once` runs due schedules one time; `pymorph schedule status` shows the state and next runs. A scheduler lock stops two schedulers from running the same schedule. The app shows **Runs without the app: on** and pauses its own timer while the headless scheduler is active. Added the sample service `deploy/pymorph-scheduler.service`.
   4. **Optional packages in builds:** Docker has `--build-arg PYMORPH_EXTRAS=cloud,mysql,secrets` (or `all`). PyInstaller has `--extras cloud,mysql,secrets` (or `all`). The docs in `deploy/README.md` and `packaging/README.md` explain both.
   5. **Docs and clips:** the tutorial and tutorial projects guide cover the new commands and build options. The 11 tutorial screenshots and test count were refreshed from the current build. The new clip `tutorial/clips/05_new_screens.mp4` shows the Secrets screen, the project `.env` editor, project bundles, Send test alert, and the headless scheduler state.
   6. **Quality checks in CI:** `ci.yml` has separate `browser` and `performance` jobs, so pull requests show test, browser, and performance results. The performance limits are in `tests/performance_baseline.json`. The release workflow runs the `live-databases` job and records the live MySQL and SQL Server result in the release notes.
-- Still manual, because this computer has no Docker, Windows, or macOS:
-  - Start the Windows and macOS bundles on those systems.
-  - Build and start the Docker image locally, and run one project in the container.
+- Checked by the release workflow (run 6 on `main`, 27 December 2026): Linux, Windows, and macOS bundles passed `pymorph verify` after unpacking. The Docker image built, passed `pymorph verify`, started, and replied on `/api/health`.
+- Still manual or optional:
+  - Open the app in a browser on a Windows or macOS computer to check the page by eye. `pymorph verify` tests the server routes, demo preview, and a CSV workflow, but it does not click through the screen.
   - Optional: add the signing secrets from `packaging/README.md` so the bundles open without an operating system warning.
 
 ## Next steps after 0.5.0
 
-1. **Finish the 0.5.0 release check.** Start the Windows and macOS bundles on those systems. Build and start the Docker image on a computer with Docker, and run one project in the container. Optional: add the signing secrets.
+1. **Finish the 0.5.0 release check.** Done for the bundles and Docker: `pymorph verify` passed on the Linux, Windows, and macOS bundles and on the Docker image in release run 6 (27 December 2026). Docker also started the container and passed the `/api/health` check. Optional and still open: a browser look on Windows or macOS, and the signing secrets.
 2. **Brainstorm features.** Done: see **Feature pick after 0.5.0** below. The pick is alert targets on command-line runs.
 3. **Brainstorm testing.** Done: see **Tests to add** below.
 4. **Write the test plan first.** Done: the test plan is below. Start the code next.
@@ -43,7 +43,7 @@ All open work lives here in priority order. Build and check each item in this or
 | 2 | Run dashboard across projects | 6.7 | 2 to 4 days | Done: `GET /api/dashboard`, the top-bar **Dashboard** screen, `tests/test_dashboard.py`, browser test, and docs. The dashboard finds projects from recent projects, run history, saved schedules, and the `projects/` folder. |
 | 3 | Signed release bundles | 6.0 | 1 day plus certificate setup | Blocked: needs signing certificates and repository secrets (`packaging/README.md`). |
 | 4 | More connectors (for example Google Sheets or BigQuery) | 5.3 | 4 to 7 days | In progress: Google Sheets and Google BigQuery read connectors are built with a service account key, mock-server tests, docs, and a browser test. Still open: a live check with a real Google account (local tests use a fake Google server). Guide: `tutorial/Manual-Check-Google-Connectors.md`. |
-| 5 | Manual 0.5.0 release checks: start the Windows and macOS bundles; build and start the Docker image locally and run one project | none | 0.5 day | Partly automated: `pymorph verify` now runs in `release.yml` on each unpacked Windows, macOS, and Linux bundle and on the Docker image. The next release run will confirm the checks; manual start checks stay open until then. |
+| 5 | Manual 0.5.0 release checks: start the Windows and macOS bundles; build and start the Docker image locally and run one project | none | 0.5 day | Done: manual release workflow run 6 on `main` (27 December 2026) passed. `pymorph verify` passed on the unpacked Linux, Windows, and macOS bundles and on the Docker image, and the Docker container started and passed the `/api/health` check. `release.yml` runs these checks on each release. Optional: open the app in a browser on Windows or macOS to look at the page by eye. |
 | 6 | Live alert check: one real webhook or Slack alert and one real email from a Task Scheduler or systemd timer run | none | 0.5 day | Manual only; local tests use fake servers. Do this after item 1 ships. |
 
 ## Feature pick after 0.5.0 (26 December 2026)
