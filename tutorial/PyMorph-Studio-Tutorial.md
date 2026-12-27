@@ -51,9 +51,10 @@ The full video covers the basics. These short clips in `tutorial/clips/` show ne
 - [02_new_transforms.mp4](clips/02_new_transforms.mp4) - Clean text, Regex extract, Date math, Fill empty values, Rank rows, and Running total.
 - [03_help_and_backups.mp4](clips/03_help_and_backups.mp4) - Help and What's new, project backups, and draft restore.
 - [04_schedule_alerts.mp4](clips/04_schedule_alerts.mp4) - Schedule parameters, the failure webhook, missed-run policy, and turning a step off.
-- [05_new_screens.mp4](clips/05_new_screens.mp4) - The Secrets screen, the project `.env` editor, project bundles, and Send test alert.
+- [05_new_screens.mp4](clips/05_new_screens.mp4) - The Secrets screen, the project `.env` editor, the project bundle button, Send test alert, and the scheduler state.
+- [06_api_connections.mp4](clips/06_api_connections.mp4) - API connections and shared connections, Allow writes, Airtable, sample reads, sheet and table pickers, and Send to API for Google Sheets and BigQuery.
 
-Rebuild the clips with `python tutorial_build/build_clips.py` after installing Playwright and ffmpeg.
+Rebuild the clips with `python tutorial_build/build_clips.py` and the screenshots with `python tutorial_build/build_screenshots.py` after installing Playwright and ffmpeg.
 
 ## Install PyMorph Studio on Windows, macOS, and Linux
 
@@ -744,9 +745,13 @@ Use **Load from API** to call a web service and turn its response into rows. The
 
 ### Save and test an API connection
 
+Use **APIs** in the top bar to save REST, Google Sheets, Google BigQuery, and Airtable connections. The **API connections** dialog lists the connections saved with the project and, below them, **Shared connections** that are available to every project.
+
+![API connections dialog with project and shared connections](images/12-api-connections.jpg)
+
 1. Click **APIs** in the top bar, then click **New API connection**.
-2. Enter a **Connection name** and a **Base URL**, such as `https://api.example.com/v1`. The URL must start with `http://` or `https://` and include the host name. Include the base path; each step adds its own path.
-3. Choose **Authentication**:
+2. Choose a **Connector**: **REST API**, **Google Sheets**, **Google BigQuery**, or **Airtable**. For **REST API**, enter a **Connection name** and a **Base URL**, such as `https://api.example.com/v1`. The URL must start with `http://` or `https://` and include the host name. Include the base path; each step adds its own path. For the other connectors, see the Google and Airtable sections below.
+3. For a REST connection, choose **Authentication**:
    - **No authentication** for public APIs.
    - **Bearer token** to send `Authorization: Bearer <token>`.
    - **Basic auth** to send a user name and password.
@@ -755,7 +760,7 @@ Use **Load from API** to call a web service and turn its response into rows. The
 4. Add **Extra headers** if the API needs them. Each header has a name and a value. You can add, edit, and remove rows.
 5. Set **Timeout (seconds)** from 1 to 120. The default is 30. **Verify TLS certificates** is on by default; turn it off only for a local test server with a self-signed certificate.
 6. Click **Test connection**. PyMorph sends a GET request to the base URL. A green message shows the status and content type. If the base URL answers 404 or another 4xx status, the test still reports that the server was reached and reminds you to use a valid path in steps. A 401 or 403 error points to the sign-in details.
-7. Click **Save connection**. The connection is saved in the project. Use **Use** in the list, or add a **Load from API** step and pick the connection there.
+7. Click **Save connection**. The connection is saved in the project. Use **Use** in the list, or add a **Load from API** step and pick the connection there. To reuse the connection in other projects, click **Save to shared list**; see Shared API connections below.
 
 ### Configure the step
 
@@ -785,13 +790,23 @@ You can read Google Sheets and Google BigQuery through a saved API connection. B
 2. Share the Google Sheet with the service account email (Viewer is enough), or give the service account a BigQuery role that can read the data.
 3. In **APIs → New API connection**, choose **Connector**: **Google Sheets** or **Google BigQuery**.
 4. Paste the service account key JSON in **Service account key JSON**. To keep the key out of the project file, enter `${GOOGLE_SERVICE_ACCOUNT_JSON}` (or another name) and set that variable to the key JSON or to a path such as `keys/service-account.json`. Keep the key file out of shared folders.
+
+![Google Sheets connection settings with service account key](images/13-google-connection.jpg)
+
 5. Leave **API base URL** blank for Google. Set it only for a proxy or a local test server.
 6. Click **Test connection**. PyMorph signs in with the service account and shows the read-only scope, or the write scope when **Allow writes** is on. The access token stays in memory and is reused until shortly before it expires.
+
+![Allow writes in the Google connection editor](images/14-google-allow-writes.jpg)
+
 7. Add a **Load from API** step and choose the connection:
    - **Google Sheets:** enter the **Spreadsheet ID or URL** and a **Range** such as `Sheet1!A1:E`. Leave the range blank to read `A:Z` on the first sheet. The first row becomes the column names. Choose **Unformatted values** to keep numbers and true/false, or **Formatted text** to read values as shown in the sheet.
    - **Google BigQuery:** enter the **Project ID** (leave it blank to use `project_id` from the key), a standard **SQL query**, an optional **Location** such as `US` or `EU`, and **Max rows** (default 10000, up to 1000000). Reading stops at Max rows and shows a warning when more rows exist. Rows are read in pages from BigQuery.
 8. Preview and Run both read the data. Errors show the Google message without the key.
 9. Use **Test with sample read** in the step to read the current settings and see the columns and row count (up to 5 rows). For Google Sheets, click **Load sheet names** and click a tab to fill the range. For BigQuery, click **Load datasets**, click a dataset, then click **Load tables** and click a table to fill a starter SQL query.
+
+![Google Sheets step with sheet tabs and sample read](images/15-google-sheets-step.jpg)
+
+![BigQuery step with dataset picker and sample read](images/16-bigquery-step.jpg)
 
 **Write to Google Sheets or BigQuery.** Google connections are read-only by default. To send rows from a **Send to API** step, edit the connection and turn on **Allow writes**. The connection then asks Google for the write scope instead of the read-only scope. Preview still never writes; press **Run** to append or update a Sheets range or insert BigQuery rows. The key and access token stay out of errors, workflow docs, history, and bundles. See section 25.
 
@@ -806,6 +821,9 @@ You can read Airtable records with a personal access token. No extra packages ar
 2. In **APIs → New API connection**, choose **Connector**: **Airtable**, and paste the token in **Personal access token**. To keep it out of the project file, enter `${AIRTABLE_TOKEN}` and set it in your environment or `.env` file.
 3. Click **Test connection**. PyMorph checks the token with Airtable.
 4. Add a **Load from API** step and choose the connection. Enter the **Base ID or URL** (for example `appAbC123` or the full Airtable URL), the **Table name or ID**, an optional **View**, and **Max rows** (default 1000). If the URL includes a table ID and **Table** is blank, that table is used. Nested fields are stored as compact JSON text.
+
+![Airtable step with sample read](images/17-airtable-step.jpg)
+
 5. Preview and Run both read records. Reading stops at **Max rows** with a warning when more rows exist. The connection is read-only; **Send to API** does not send to Airtable.
 
 ### Shared API connections across projects
@@ -963,10 +981,12 @@ A blank or empty value becomes a column named `(empty)`. When two values make th
 
 Use **Send to API** to send the rows of the previous step to a web service as JSON, or to write rows to Google Sheets or Google BigQuery. The step is an output, like **Export a file**. It sits at the end of the workflow.
 
+Steps 2 to 4 below apply to REST connections. For Google Sheets and Google BigQuery connections, see Send to Google Sheets or BigQuery below the REST steps.
+
 1. Select the last step and click **Add step**, then choose **Send to API**. If the project has no API connection yet, the API connection window opens first.
-2. Choose a saved **Connection** and a **Method**: **POST** to send new data, **PUT** to replace data, or **PATCH** to update data. GET and DELETE are not available for sending.
-3. Enter a **Path or full URL** and optional **Query parameters**, the same way as **Load from API**.
-4. Leave **Wrap rows in a JSON field** blank to send a JSON list of objects, one object per row. Enter a name such as `rows` to send `{"rows": [...]}`.
+2. For a REST connection, choose the saved **Connection** and a **Method**: **POST** to send new data, **PUT** to replace data, or **PATCH** to update data. GET and DELETE are not available for sending.
+3. For a REST connection, enter a **Path or full URL** and optional **Query parameters**, the same way as **Load from API**.
+4. For a REST connection, leave **Wrap rows in a JSON field** blank to send a JSON list of objects, one object per row. Enter a name such as `rows` to send `{"rows": [...]}`.
 5. Check the preview. It shows the rows, the target, and a warning that **Preview does not send the table**. No request is sent in preview.
 6. Press **Run**. PyMorph sends every row with the connection sign-in details, extra headers, TLS check, and timeout. The banner shows `Sent N rows to …`.
 
@@ -981,7 +1001,13 @@ A **Send to API** step also accepts a Google Sheets or Google BigQuery connectio
 1. Edit the Google connection in **APIs** and tick **Allow writes**. Click **Test connection**: the message shows the write scope.
 2. Add or select a **Send to API** step and choose the Google connection. Google connections with Allow writes off are marked read-only.
 3. For **Google Sheets**, enter the **Spreadsheet ID or URL** and the **Range**. Choose **Append rows** to add rows after the last row in the range (for example `Orders!A:D`), or **Update range** to write the column header row first and then the rows into the range (for example `Orders!A1:D`). Choose **Raw values** or **User-entered values** (formulas and formats).
+
+![Send to Google Sheets step with Append rows](images/18-send-to-google-sheets.jpg)
+
 4. For **Google BigQuery**, enter an optional **Project ID** and the **Dataset and table** as `dataset.table` or `project.dataset.table`. The table must already exist and the service account needs insert access (for example the **BigQuery Data Editor** role).
+
+![Send to BigQuery step with Dataset and table](images/19-send-to-bigquery.jpg)
+
 5. Set **Timeout (seconds)**, **Retries**, and **Retry backoff (seconds)** as needed, then check the preview. Press **Run** to send the rows. The result shows the rows sent.
 
 - **Scopes:** reads use the Google read-only scope. Writes use the Google Sheets `spreadsheets` scope or the BigQuery `bigquery.insertdata` scope. The access token and service account key stay out of errors, history, workflow docs, and bundles.
@@ -1438,7 +1464,7 @@ The **Connections** editor includes **MySQL** and **SQL Server** next to SQLite,
 - **Add a Google connection:** in **APIs → New API connection**, choose **Connector**: **Google Sheets** or **Google BigQuery**. Enter the service account key JSON or an environment placeholder such as `${GOOGLE_SERVICE_ACCOUNT_JSON}`. See section 16 for the setup steps.
 - **Google Sheets:** in a **Load from API** step, enter the spreadsheet ID or full URL and a range such as `Sheet1!A1:E`. The first row becomes column names. Choose unformatted values or formatted text.
 - **Google BigQuery:** in a **Load from API** step, enter the project ID (optional), a standard SQL query, an optional location, and Max rows. Rows are read in pages and converted to numbers, true/false, and text. Results that pass Max rows show a warning.
-- **Read-only and secrets:** both connectors request read-only access. The key stays out of errors, workflow docs, and project bundles (unless it is an environment placeholder). Send to API keeps using REST connections only. Local tests in `tests/test_google_connectors.py` use a fake Google server, so no Google account is needed to run them.
+- **Read-only and secrets:** both connectors request read-only access by default. Turn on **Allow writes** to send rows from a **Send to API** step (see section 25). Use **Test with sample read** and the sheet, dataset, and table pickers to check settings before a run. The key and access token stay out of errors, workflow docs, history, and project bundles (the key is blanked in bundles unless it is an environment placeholder). Local tests in `tests/test_google_connectors.py` use a fake Google server, so no Google account is needed to run them.
 
 ### Large file safety
 

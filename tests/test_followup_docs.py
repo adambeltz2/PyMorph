@@ -40,6 +40,16 @@ class DocsAndReleaseTests(unittest.TestCase):
             "03_help_and_backups.mp4",
             "04_schedule_alerts.mp4",
             "05_new_screens.mp4",
+            "06_api_connections.mp4",
+            "images/12-api-connections.jpg",
+            "images/13-google-connection.jpg",
+            "images/14-google-allow-writes.jpg",
+            "images/15-google-sheets-step.jpg",
+            "images/16-bigquery-step.jpg",
+            "images/17-airtable-step.jpg",
+            "images/18-send-to-google-sheets.jpg",
+            "images/19-send-to-bigquery.jpg",
+            "Save to shared list",
             "pymorph schedule run",
             "Runs without the app: on",
             "PYMORPH_EXTRAS",
@@ -251,6 +261,7 @@ class DocsAndReleaseTests(unittest.TestCase):
             "03_help_and_backups.mp4",
             "04_schedule_alerts.mp4",
             "05_new_screens.mp4",
+            "06_api_connections.mp4",
         )
         for name in names:
             path = clips / name
@@ -261,6 +272,20 @@ class DocsAndReleaseTests(unittest.TestCase):
         tutorial = TUTORIAL.read_text(encoding="utf-8")
         for name in names:
             self.assertIn(name, tutorial)
+        images = ROOT / "tutorial" / "images"
+        for name in (
+            "01-overview.jpg", "02-load-a-file.jpg", "03-add-a-file.jpg", "04-join-tables.jpg",
+            "05-filter-rows.jpg", "06-calculate-column.jpg", "07-summarize-rows.jpg", "08-sort-rows.jpg",
+            "09-run-and-export.jpg", "10-more-prep-steps.jpg", "11-save-project.jpg",
+            "12-api-connections.jpg", "13-google-connection.jpg", "14-google-allow-writes.jpg",
+            "15-google-sheets-step.jpg", "16-bigquery-step.jpg", "17-airtable-step.jpg",
+            "18-send-to-google-sheets.jpg", "19-send-to-bigquery.jpg",
+        ):
+            path = images / name
+            self.assertTrue(path.is_file(), f"Missing tutorial screenshot: {name}")
+            data = path.read_bytes()
+            self.assertEqual(data[:3], b"\xff\xd8\xff", f"Tutorial screenshot is not a JPEG file: {name}")
+            self.assertIn(f"images/{name}", tutorial)
 
 
 if __name__ == "__main__":

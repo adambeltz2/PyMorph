@@ -1903,7 +1903,12 @@ STEP_RENDERERS.api = {
       html += `<div class="form-tip" style="margin-top:10px">${icon('info', 15)}<span>API connections are saved with the project. Load steps read JSON, XML, or CSV responses.</span></div>`;
       return html;
     }
-    const items = [{ value: '', label: 'Choose a saved API connection…' }].concat(connections.map((item) => ({ value: item.id, label: `${item.name} · ${item.base_url || 'no base URL'}` })));
+    const connectionLabel = (item) => {
+      const provider = apiProvider(item);
+      if (provider === 'rest') return `${item.name} · ${item.base_url || 'no base URL'}`;
+      return `${item.name} · ${API_PROVIDER_LABEL[provider]}`;
+    };
+    const items = [{ value: '', label: 'Choose a saved API connection…' }].concat(connections.map((item) => ({ value: item.id, label: connectionLabel(item) })));
     if (config.connection && !conn) items.push({ value: config.connection, label: `${config.connection} (not available)` });
     html += fieldHtml('Connection', `<div class="input-group"><div class="input-grow">${selectHtml('apiConnection', items, config.connection || '')}</div><button type="button" class="btn btn-secondary btn-compact" data-action="manage-apis" title="Manage saved API connections">${icon('api', 15)} Manage</button></div>`, 'API connections are saved with the project.');
     if (config.connection && !conn) html += callout('This API connection is not saved in this project anymore. Choose another connection, or open Manage to add one.', 'warn', 'alert');

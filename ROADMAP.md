@@ -4,7 +4,7 @@ This file lists the next steps for PyMorph Studio. Do the steps in order. Each s
 
 ## Where the project is now (27 December 2026)
 
-- Version 0.6.0 is in progress on `main` (27 December 2026). The six **Next steps (agent plan, 27 December 2026)** items are done in code, docs, and tests, and the version is bumped to 0.6.0. No `v0.6.0` tag or release exists yet. Manual checks remain in **Your list**.
+- Version 0.6.0 is in progress on `main` (27 December 2026). The six **Next steps (agent plan, 27 December 2026)** items are done in code, docs, tests, screenshots, and clips, and the version is bumped to 0.6.0. No `v0.6.0` tag or release exists yet. Manual checks remain in **Your list**.
 - Version 0.5.0 is released on GitHub. Tag `v0.5.0` has the three bundles (`pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, `pymorph-studio-macos.zip`) and the Docker image `ghcr.io/adambeltz2/pymorph` (tags `0.5.0`, `0.5`, `latest`). The bundles are unsigned because no signing secrets are set.
 - CI is green on Linux, Windows, and macOS with Python 3.10 to 3.13, plus the `browser`, `performance`, and live MySQL and SQL Server jobs.
 - The 0.5.0 steps are done and released:
@@ -43,7 +43,7 @@ These are the next tasks the agent can do without your accounts, in order. The a
 | 3 | Reusable API connections across projects | 2 to 4 days | API connections are saved in one project file. A shared list in the data folder lets users reuse them with secrets still by reference. | Done: `pymorph/shared.py`, shared list in the API connections dialog, `GET /api/apis/shared`, `POST /api/apis/shared/save` and `/delete`, plain secrets rejected, tests in `tests/test_shared_api.py`, docs. |
 | 4 | Check API connections from the command line | 1 to 2 days | Test connection exists only in the app. A small CLI command lets Task Scheduler and systemd users check a connection before a run. | Done: `pymorph connections test PROJECT` with `--name`, `--base-dir`, and `--json`, launcher usage, tests in `tests/test_cli_connections.py`, docs. |
 | 5 | More connectors (for example Airtable or Notion) | 4 to 7 days | Each new provider needs sign-in, mock tests, docs, and a live check on your list. Do this after the Google work is complete. | Done for Airtable reads: provider, personal access token, paging, view, Max rows warning, nested-field flattening, mock tests in `tests/test_airtable.py`, UI and docs. Live check is **Your list** item 8. Notion is not built. |
-| 6 | 0.6.0 packaging and release prep | 1 to 2 days | Bump the version, refresh the tutorial screenshots and clips, and update the changelog after the next feature ships. | Partly done: version 0.6.0 in `pyproject.toml` and `pymorph/__init__.py`, `CHANGELOG.md` section, README, tutorial, tutorial projects, and manual check guides updated. Not done: tutorial screenshots and clips were not refreshed (the Playwright Chromium libraries are missing in this workspace). No `v0.6.0` tag or release was made. |
+| 6 | 0.6.0 packaging and release prep | 1 to 2 days | Bump the version, refresh the tutorial screenshots and clips, and update the changelog after the next feature ships. | Done for the version and assets: version 0.6.0 in `pyproject.toml` and `pymorph/__init__.py`, `CHANGELOG.md` section, README, tutorial, tutorial projects, manual check guides, 19 screenshots (11 refreshed and 8 new connection screens), and 6 clips (01 to 05 re-recorded, new `06_api_connections.mp4`). No `v0.6.0` tag or release was made. Live checks remain in **Your list**. |
 
 ### Pick: Google write support in Send to API
 
@@ -143,7 +143,7 @@ These are the next tasks after the 0.6.0 work, in order. Start at the top unless
 
 | Order | Item | Size | Why it is next |
 | --- | --- | --- | --- |
-| 1 | Refresh tutorial screenshots and clips for 0.6.0 | 0.5 to 1 day | The 0.6.0 UI adds Allow writes, sample reads, pickers, Airtable, and shared connections. Refresh the screenshots and add a short clip on a computer with Playwright and ffmpeg (or CI with a display). Check the new screens by eye. |
+| 1 | Refresh tutorial screenshots and clips for 0.6.0 | 0.5 to 1 day | Done (27 December 2026): 11 walkthrough screenshots refreshed, 8 connection screenshots added, clips 01 to 05 re-recorded, new `06_api_connections.mp4`, and tutorial text updated for the new connection controls. Assets were built with `tutorial_build/build_screenshots.py` and `tutorial_build/build_clips.py`; frames were checked by eye. |
 | 2 | Complete the manual checks in **Your list** | Your time | Live Google reads and writes (items 4 and 7), Airtable (item 8), email and scheduler alerts (item 6), and signing secrets (item 3). Then tag and publish `v0.6.0` and run the Release workflow. |
 | 3 | Harden Google and BigQuery writes | 1 to 2 days | Add BigQuery `insertId` per row so a retry after a timeout does not add duplicates, add an optional `include_header` setting for Sheets append, and test the combine of Check data before Send to API. |
 | 4 | Shared connections polish | 1 to 2 days | Add a shared flag to the CLI (`pymorph connections test --shared`), show which project connections came from a shared copy, and let users update a shared connection from the editor with a clear confirm. |
@@ -152,7 +152,7 @@ These are the next tasks after the 0.6.0 work, in order. Start at the top unless
 
 ### Next pick
 
-Start with follow-up 1 (refresh tutorial screenshots and clips) so the tutorial matches the 0.6.0 interface, then work **Your list** when the accounts and certificates are ready. Follow-up 3 is the safest agent-only code task after that.
+Follow-up 1 (refresh tutorial screenshots and clips) is done. Next is **Your list** when the accounts and certificates are ready. Follow-up 3 is the safest agent-only code task after that.
 
 ## Completed in 0.6.0
 
@@ -163,7 +163,8 @@ Start with follow-up 1 (refresh tutorial screenshots and clips) so the tutorial 
 - Airtable read connector with personal access token.
 - Version 0.6.0, changelog, README, tutorial, tutorial projects, and manual check guides.
 - New tests: `tests/test_airtable.py`, `tests/test_shared_api.py`, `tests/test_cli_connections.py`, and new cases in `tests/test_google_connectors.py`.
-- Open: tutorial screenshots and clips were not refreshed; live checks remain in **Your list**; no `v0.6.0` tag or release.
+- Tutorial screenshots and clips refreshed for 0.6.0: 11 walkthrough screenshots, 8 new connection screenshots, clips 01 to 05 re-recorded, new `06_api_connections.mp4`, and tutorial text updated.
+- Open: live checks remain in **Your list**; no `v0.6.0` tag or release.
 
 ## Completed in 0.5.0
 

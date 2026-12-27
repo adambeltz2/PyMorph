@@ -427,6 +427,7 @@ button:focus-visible, .step-link:focus-visible, .flow-card:focus-visible, .fb-ro
 .modal { display: flex; flex-direction: column; width: min(520px, 100%); max-height: min(88vh, 780px); overflow: hidden; background: #fff; border-radius: 16px; box-shadow: 0 26px 70px rgba(15, 23, 42, 0.32), 0 4px 14px rgba(15, 23, 42, 0.1); animation: popIn 0.16s ease; }
 .modal.modal-sm { width: min(430px, 100%); }
 .modal.modal-lg { width: min(730px, 100%); }
+.modal.connections-modal { width: min(620px, 100%); }
 .modal.file-browser { width: min(690px, 100%); height: min(600px, 88vh); }
 .modal-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--line-soft); }
 .modal-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
