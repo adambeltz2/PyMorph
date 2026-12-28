@@ -1364,6 +1364,168 @@ class BrowserFollowupUITests(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
 
+    def test_sql_editor_views_and_charts_ui(self):
+        page = self.page
+        views_dir = self.data_dir / "views"
+        query = 'SELECT region, revenue FROM "summarize_by_region" ORDER BY revenue DESC;'
+        try:
+            with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+                page.click("#sqlBtn")
+            page.wait_for_selector("#modalRoot [data-sql-table]")
+            self.assertIn("Save a query result with Save view", page.inner_text("#modalRoot .sql-views"))
+            self.assertEqual(page.locator("#modalRoot [data-sql-view]").count(), 0)
+
+            # Run a query: Save view turns on beside the other result actions.
+            page.fill("#sqlEditorInput", query)
+            with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+                page.click("#sqlRunBtn")
+            page.wait_for_selector("#sqlResult .diff-table tbody tr")
+            self.assertFalse(page.locator("#modalRoot #sqlSaveViewBtn").is_disabled())
+
+            # Save a table view. An empty name shows an error in the dialog.
+            page.click("#modalRoot #sqlSaveViewBtn")
+            page.wait_for_selector("#modalRoot #viewName")
+            self.assertEqual(page.get_attribute("#modalRoot .modal", "role"), "dialog")
+            self.assertEqual(page.get_attribute("#modalRoot .modal", "aria-label"), "Save view")
+            self.assertEqual(page.input_value("#modalRoot #viewName"), "query_result")
+            self.assertEqual(page.evaluate("() => document.querySelector('#viewChartFields').style.display"), "none")
+            page.fill("#modalRoot #viewName", "")
+            page.click("#modalRoot #viewDialogSave")
+            page.wait_for_function("() => document.querySelector('#viewDialogError')?.style.display === 'block'")
+            self.assertIn("Enter a name for the view.", page.inner_text("#modalRoot #viewDialogError"))
+            page.fill("#modalRoot #viewName", "Region table")
+            with page.expect_response(lambda r: "/api/views/save" in r.url and r.request.method == "POST") as saved:
+                page.click("#modalRoot #viewDialogSave")
+            self.assertEqual(saved.value.status, 200)
+            page.wait_for_selector("#modalRoot .sql-view-btn")
+            self.assertEqual(page.locator("#modalRoot .sql-view-btn").count(), 1)
+            self.assertIn("Region table", page.inner_text("#modalRoot .sql-views"))
+            self.assertIn("Table", page.inner_text("#modalRoot .sql-view-btn"))
+            self.assertIn("Saved the table view", page.inner_text("#sqlResult"))
+            self.assertIn("Saved view region_table.", page.inner_text("#toastRoot"))
+            self.assertEqual(len(list(views_dir.rglob("views.json"))), 1)
+
+            # Save a bar chart view of revenue totals by region.
+            page.click("#modalRoot #sqlSaveViewBtn")
+            page.wait_for_selector("#modalRoot #viewKind")
+            page.fill("#modalRoot #viewName", "Revenue by region")
+            page.select_option("#modalRoot #viewKind", "chart")
+            self.assertEqual(page.evaluate("() => document.querySelector('#viewChartFields').style.display"), "")
+            self.assertIn("region", page.locator("#modalRoot #viewX option").all_inner_texts())
+            y_options = page.locator("#modalRoot #viewY option").all_inner_texts()
+            self.assertEqual(y_options[0], "Count rows")
+            self.assertIn("Total revenue", y_options)
+            self.assertNotIn("Total region", y_options)
+            page.select_option("#modalRoot #viewX", "region")
+            page.select_option("#modalRoot #viewY", "revenue")
+            with page.expect_response(lambda r: "/api/views/save" in r.url and r.request.method == "POST"):
+                page.click("#modalRoot #viewDialogSave")
+            page.wait_for_function("() => document.querySelectorAll('#modalRoot .sql-view-btn').length === 2")
+            self.assertEqual(
+                page.locator("#modalRoot [data-sql-view='revenue_by_region'] .sql-view-kind").inner_text(), "Bar chart"
+            )
+
+            # Save a bar chart view of row counts by region.
+            page.click("#modalRoot #sqlSaveViewBtn")
+            page.wait_for_selector("#modalRoot #viewKind")
+            page.fill("#modalRoot #viewName", "Regions counted")
+            page.select_option("#modalRoot #viewKind", "chart")
+            page.select_option("#modalRoot #viewX", "region")
+            page.select_option("#modalRoot #viewY", "")
+            with page.expect_response(lambda r: "/api/views/save" in r.url and r.request.method == "POST"):
+                page.click("#modalRoot #viewDialogSave")
+            page.wait_for_function("() => document.querySelectorAll('#modalRoot .sql-view-btn').length === 3")
+
+            # Open the totals chart view: it loads its query, runs it, and draws bars high to low.
+            with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+                page.locator("#modalRoot [data-sql-view='revenue_by_region']").click()
+            page.wait_for_selector("#modalRoot .view-chart .view-bar-row")
+            self.assertEqual(page.input_value("#sqlEditorInput"), query)
+            self.assertIn("View: Revenue by region", page.inner_text("#modalRoot .view-head"))
+            self.assertIn("Bar chart", page.inner_text("#modalRoot .view-head"))
+            self.assertIn("is-selected", page.get_attribute("#modalRoot [data-sql-view='revenue_by_region']", "class"))
+            rows = page.locator("#modalRoot .view-chart .view-bar-row")
+            self.assertEqual(rows.count(), 4)
+            self.assertEqual(page.locator("#modalRoot .view-bar-label").all_inner_texts(), ["West", "East", "South", "North"])
+            self.assertEqual(page.locator("#modalRoot .view-bar-value").all_inner_texts(), ["2,951", "2,876", "1,742", "1,565"])
+            self.assertIn("Total revenue by region.", page.inner_text("#modalRoot .view-chart-note"))
+            widths = page.evaluate(
+                "() => Array.from(document.querySelectorAll('#modalRoot .view-bar-fill')).map((el) => parseInt(el.style.width, 10))"
+            )
+            self.assertEqual(widths[0], 100)
+            self.assertEqual(widths, sorted(widths, reverse=True))
+            chart = page.locator("#modalRoot .view-chart")
+            self.assertEqual(chart.get_attribute("role"), "img")
+            self.assertIn("Bar chart: Total revenue by region. West: 2,951", chart.get_attribute("aria-label"))
+
+            # Open the row count chart view: each region has one row.
+            with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+                page.locator("#modalRoot [data-sql-view='regions_counted']").click()
+            page.wait_for_function("() => document.querySelector('#modalRoot .view-head')?.innerText.includes('Regions counted')")
+            page.wait_for_selector("#modalRoot .view-chart .view-bar-row")
+            self.assertEqual(page.locator("#modalRoot .view-bar-value").all_inner_texts(), ["1", "1", "1", "1"])
+            self.assertIn("Row count by region.", page.inner_text("#modalRoot .view-chart-note"))
+
+            # Open the table view: rows show again, with no chart.
+            with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+                page.locator("#modalRoot [data-sql-view='region_table']").click()
+            page.wait_for_function("() => document.querySelector('#modalRoot .view-head')?.innerText.includes('View: Region table')")
+            page.wait_for_selector("#sqlResult .diff-table tbody tr")
+            self.assertEqual(page.locator("#modalRoot .view-chart").count(), 0)
+            self.assertEqual(page.locator("#sqlResult .diff-table tbody tr").count(), 4)
+            self.assertEqual(page.input_value("#sqlEditorInput"), query)
+
+            # Running an edited query by hand leaves the view and shows a plain result.
+            page.fill("#sqlEditorInput", 'SELECT region FROM "summarize_by_region" ORDER BY region LIMIT 2;')
+            with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+                page.click("#sqlRunBtn")
+            page.wait_for_function("() => !document.querySelector('#modalRoot .view-head')")
+            page.wait_for_selector("#sqlResult .diff-table tbody tr")
+            self.assertEqual(page.locator("#modalRoot .view-chart").count(), 0)
+
+            # Remove view asks for a confirm first; Escape keeps the view.
+            with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+                page.locator("#modalRoot [data-sql-view='revenue_by_region']").click()
+            page.wait_for_selector("#modalRoot .view-chart .view-bar-row")
+            page.click("#modalRoot #sqlDeleteViewBtn")
+            page.wait_for_selector("#modalRoot #confirmOk")
+            confirm_text = page.inner_text("#modalRoot .modal-sm")
+            self.assertIn("Remove view?", confirm_text)
+            self.assertIn("Revenue by region", confirm_text)
+            self.assertIn("The query stays in the SQL editor.", confirm_text)
+            page.keyboard.press("Escape")
+            page.wait_for_selector("#modalRoot .sql-modal")
+            self.assertEqual(page.locator("#modalRoot .sql-view-btn").count(), 3)
+            self.assertEqual(page.locator("#modalRoot .view-chart .view-bar-row").count(), 4)
+            page.click("#modalRoot #sqlDeleteViewBtn")
+            page.wait_for_selector("#modalRoot #confirmOk")
+            with page.expect_response(lambda r: "/api/views/delete" in r.url and r.request.method == "POST") as deleted:
+                page.click("#modalRoot #confirmOk")
+            self.assertEqual(deleted.value.status, 200)
+            page.wait_for_function("() => document.querySelectorAll('#modalRoot .sql-view-btn').length === 2")
+            self.assertIn("Removed view revenue_by_region.", page.inner_text("#toastRoot"))
+            self.assertEqual(page.locator("#modalRoot .view-chart").count(), 0)
+            self.assertEqual(page.locator("#modalRoot .view-head").count(), 0)
+            self.assertEqual(page.input_value("#sqlEditorInput"), query)
+            self.assertIn("Removed the view Revenue by region", page.inner_text("#sqlResult"))
+
+            # Views stay after closing the editor and reloading the app.
+            page.keyboard.press("Escape")
+            page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+            page.reload(wait_until="load")
+            page.wait_for_selector(".step-link")
+            with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+                page.click("#sqlBtn")
+            page.wait_for_selector("#modalRoot .sql-view-btn")
+            self.assertEqual(page.locator("#modalRoot .sql-view-btn").count(), 2)
+            self.assertEqual(page.locator("#modalRoot .sql-view-name").all_inner_texts(), ["Region table", "Regions counted"])
+            with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+                page.locator("#modalRoot [data-sql-view='regions_counted']").click()
+            page.wait_for_selector("#modalRoot .view-chart .view-bar-row")
+            self.assertIn("Bar chart", page.inner_text("#modalRoot .view-head"))
+        finally:
+            shutil.rmtree(views_dir, ignore_errors=True)
+
     def test_sql_editor_recent_csv_and_step_ui(self):
         page = self.page
         self.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=self.base)

@@ -10,7 +10,10 @@ tables by table, project, or column name.
 
 The SQL editor runs one SELECT over those tables in DuckDB. Nothing is
 written: exports stay off, and external access is turned off, so a query
-cannot read files or reach the network.
+cannot read files or reach the network. A query can be saved as a named
+view, as a table or as a bar chart. A view runs its query again when it
+is opened, and views live in ``.pymorph_data/views`` under the saved
+project file path.
 """
 
 from __future__ import annotations
@@ -801,6 +804,176 @@ def delete_saved_catalog(
     }
 
 
+def _views_folder(folder: Any = None) -> Path:
+    return Path(folder or data_dir()) / "views"
+
+
+def _views_meta_file(project_path: str, folder: Any = None) -> Path:
+    key = hashlib.sha1(project_path.encode("utf-8")).hexdigest()[:16]
+    return _views_folder(folder) / key / "views.json"
+
+
+def _read_views(project_path: str, folder: Any = None) -> list[dict[str, Any]]:
+    """Read the saved SQL views for one project. A bad file counts as empty."""
+    path = _views_meta_file(project_path, folder)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return []
+    items = raw.get("views") if isinstance(raw, dict) else None
+    clean: list[dict[str, Any]] = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        sql_name = str(item.get("sql_name") or "").strip()
+        if not _valid_table_key(sql_name):
+            continue
+        sql = item.get("sql")
+        if not isinstance(sql, str) or not sql.strip():
+            continue
+        kind = "chart" if str(item.get("kind") or "").strip().lower() == "chart" else "table"
+        chart = item.get("chart") if isinstance(item.get("chart"), dict) else {}
+        clean.append(
+            {
+                "sql_name": sql_name,
+                "name": str(item.get("name") or sql_name),
+                "kind": kind,
+                "sql": sql,
+                "chart": {
+                    "x": str(chart.get("x") or "").strip(),
+                    "y": str(chart.get("y") or "").strip(),
+                },
+                "created_at": str(item.get("created_at") or ""),
+                "updated_at": str(item.get("updated_at") or ""),
+            }
+        )
+    return clean
+
+
+def _write_views(project_path: str, views: list[dict[str, Any]], folder: Any = None) -> None:
+    path = _views_meta_file(project_path, folder)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".views-", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump({"project": project_path, "views": views}, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def list_saved_views(project_path: str | None, *, folder: Any = None) -> list[dict[str, Any]]:
+    """Return the saved SQL views for a project, sorted by name."""
+    resolved = _resolved_project_path(project_path)
+    if not resolved:
+        return []
+    views = _read_views(resolved, folder)
+    views.sort(key=lambda item: (str(item["name"]).casefold(), item["sql_name"]))
+    return views
+
+
+def save_view(
+    project_path: str | None,
+    *,
+    name: str = "",
+    sql: str = "",
+    kind: str = "table",
+    chart: Any = None,
+    folder: Any = None,
+) -> dict[str, Any]:
+    """Save a SQL query as a named table view or bar chart view.
+
+    A view points at its query: opening it runs the query again. Saving
+    the same name again updates the view in place. Views belong to one
+    saved project file and live in ``.pymorph_data/views``.
+
+    A chart view stores its ``x`` label column and its ``y`` value column;
+    an empty ``y`` means row count. Returns ``view`` (the saved view),
+    ``created`` (true for a new view), and ``views`` (all saved views).
+    """
+    resolved = _resolved_project_path(project_path)
+    if not resolved:
+        raise StepError("Save the project file before you save a view.")
+    label = str(name or "").strip()[:SAVED_NAME_MAX]
+    if not label:
+        raise StepError("Enter a name for the view.")
+    sql_name = _slug_table_name(label)
+    if not sql_name:
+        raise StepError("Enter a name with letters or numbers for the view.")
+    query = str(sql or "").strip()
+    if not query:
+        raise StepError('Enter a SQL query, such as SELECT * FROM "my_table" LIMIT 100.')
+    view_kind = "chart" if str(kind or "").strip().lower() == "chart" else "table"
+    chart_data = {"x": "", "y": ""}
+    if view_kind == "chart":
+        raw_chart = chart if isinstance(chart, dict) else {}
+        x_name = str(raw_chart.get("x") or "").strip()
+        y_name = str(raw_chart.get("y") or "").strip()
+        if not x_name:
+            raise StepError("Choose a column for the chart X axis.")
+        chart_data = {"x": x_name, "y": y_name}
+    views = _read_views(resolved, folder)
+    existing = next((item for item in views if item["sql_name"] == sql_name), None)
+    now = _now_iso()
+    if existing is None:
+        existing = {
+            "sql_name": sql_name,
+            "name": label,
+            "kind": view_kind,
+            "sql": query,
+            "chart": chart_data,
+            "created_at": now,
+            "updated_at": now,
+        }
+        views.append(existing)
+        created = True
+    else:
+        existing["name"] = label
+        existing["kind"] = view_kind
+        existing["sql"] = query
+        existing["chart"] = chart_data
+        existing["updated_at"] = now
+        if not existing.get("created_at"):
+            existing["created_at"] = now
+        created = False
+    try:
+        _write_views(resolved, views, folder)
+    except OSError as exc:
+        raise StepError(f"Could not save the view: {exc}") from None
+    ordered = list_saved_views(resolved, folder=folder)
+    view = next(item for item in ordered if item["sql_name"] == sql_name)
+    return {"view": view, "created": created, "views": ordered}
+
+
+def delete_saved_view(project_path: str | None, view_name: str, *, folder: Any = None) -> dict[str, Any]:
+    """Remove one saved SQL view. The query in the SQL editor stays.
+
+    Returns ``removed`` (the view that was removed) and ``views`` (all
+    remaining saved views for the project).
+    """
+    resolved = _resolved_project_path(project_path)
+    if not resolved:
+        raise StepError("The project has no saved file path, so it has no saved views.")
+    key = str(view_name or "").strip()
+    if not _valid_table_key(key):
+        raise StepError("Choose a saved view to remove.")
+    views = _read_views(resolved, folder)
+    removed = next((item for item in views if item["sql_name"] == key), None)
+    if removed is None:
+        raise StepError(f"The saved view '{key}' was not found.")
+    remaining = [item for item in views if item["sql_name"] != key]
+    try:
+        _write_views(resolved, remaining, folder)
+    except OSError as exc:
+        raise StepError(f"Could not remove the view: {exc}") from None
+    return {"removed": removed, "views": list_saved_views(resolved, folder=folder)}
+
+
 def _project_query_tables(
     project: dict[str, Any],
     base_dir: str,
@@ -1011,10 +1184,11 @@ def run_catalog_sql(
 ) -> dict[str, Any]:
     """Run one SELECT over the project's step tables with DuckDB.
 
-    An empty query returns the table list only. Tables come from a preview
-    run of the current project: nothing is written, and steps with errors are
-    skipped. The result has at most ``max_rows`` rows (default 500, capped at
-    2000); ``truncated`` says whether more rows were ready. ``used_tables``
+    An empty query returns the table list and the saved views of the project.
+    Tables come from a preview run of the current project: nothing is written,
+    and steps with errors are skipped. The result has at most ``max_rows`` rows
+    (default 500, capped at 2000); ``truncated`` says whether more rows were
+    ready. ``used_tables``
     lists the project tables the query reads, and ``step_query`` is the query
     with its table name changed to ``input`` when it reads one table only (for
     the SQL query step); otherwise ``step_query`` is empty.
@@ -1027,6 +1201,7 @@ def run_catalog_sql(
     payload: dict[str, Any] = {
         "sql": query,
         "tables": table_list,
+        "views": list_saved_views(project_path),
         "columns": [],
         "rows": [],
         "returned": 0,

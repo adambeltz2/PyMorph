@@ -37,8 +37,10 @@ from .catalog import (
     build_catalog,
     catalog_across_projects,
     delete_saved_catalog,
+    delete_saved_view,
     run_catalog_sql,
     save_catalog_table,
+    save_view,
 )
 from .dashboard import dashboard_summary
 from .databases import list_connection_tables, test_connection
@@ -720,6 +722,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._handle_catalog_delete()
             elif route == "/api/sql":
                 self._handle_sql_editor()
+            elif route == "/api/views/save":
+                self._handle_view_save()
+            elif route == "/api/views/delete":
+                self._handle_view_delete()
             else:
                 self._send_error_json(404, "Unknown API route.")
         except HttpError as exc:
@@ -1127,6 +1133,36 @@ class StudioHandler(BaseHTTPRequestHandler):
             params=params,
             project_path=project_path or None,
             max_rows=max_rows,
+        )
+        self._send_json(200, payload)
+
+    def _view_project_path(self, body: dict[str, Any]) -> str | None:
+        raw_path = body.get("project_path")
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            return None
+        return _resolve_app_path(raw_path)
+
+    def _handle_view_save(self) -> None:
+        body = self._read_json()
+        raw_name = body.get("name")
+        raw_sql = body.get("sql")
+        raw_kind = body.get("kind")
+        chart = body.get("chart")
+        payload = save_view(
+            self._view_project_path(body),
+            name=raw_name if isinstance(raw_name, str) else "",
+            sql=raw_sql if isinstance(raw_sql, str) else "",
+            kind=raw_kind if isinstance(raw_kind, str) else "table",
+            chart=chart if isinstance(chart, dict) else None,
+        )
+        self._send_json(200, payload)
+
+    def _handle_view_delete(self) -> None:
+        body = self._read_json()
+        raw_name = body.get("sql_name")
+        payload = delete_saved_view(
+            self._view_project_path(body),
+            raw_name if isinstance(raw_name, str) else "",
         )
         self._send_json(200, payload)
 

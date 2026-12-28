@@ -12,9 +12,12 @@ from pymorph.catalog import (
     build_catalog,
     catalog_across_projects,
     delete_saved_catalog,
+    delete_saved_view,
     list_saved_tables,
+    list_saved_views,
     run_catalog_sql,
     save_catalog_table,
+    save_view,
     sql_query_for_step,
     sql_table_names,
     sql_tables_used,
@@ -940,6 +943,170 @@ class SavedCatalogTests(unittest.TestCase):
         self.assertEqual(len(list(self.data.rglob("*.parquet"))), 1)
 
 
+class SavedViewsTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name).resolve()
+        self.data = self.tmp / "data"
+        self.env = env_overrides(PYMORPH_DATA_DIR=str(self.data))
+        self.env.__enter__()
+        self.project = load_project_file(str(DEMO))
+        self.base = str(DEMO_BASE)
+        self.demo_path = str(DEMO.resolve())
+        self.query = 'SELECT region, revenue FROM "summarize_by_region" ORDER BY revenue DESC;'
+
+    def tearDown(self):
+        self.env.__exit__(None, None, None)
+        self._tmp.cleanup()
+
+    def test_table_view_persists_and_lists_after_reload(self):
+        self.assertEqual(list_saved_views(self.demo_path), [])
+        saved = save_view(self.demo_path, name="Top regions", sql=self.query)
+        self.assertTrue(saved["created"])
+        view = saved["view"]
+        self.assertEqual(view["sql_name"], "top_regions")
+        self.assertEqual(view["name"], "Top regions")
+        self.assertEqual(view["kind"], "table")
+        self.assertEqual(view["sql"], self.query)
+        self.assertEqual(view["chart"], {"x": "", "y": ""})
+        self.assertTrue(view["created_at"].endswith("Z"))
+        self.assertEqual(saved["views"], [view])
+
+        # The view file is on disk under the app data folder.
+        files = list((self.tmp / "data").rglob("views.json"))
+        self.assertEqual(len(files), 1)
+        raw = json.loads(files[0].read_text(encoding="utf-8"))
+        self.assertEqual(raw["project"], self.demo_path)
+        self.assertEqual([item["sql_name"] for item in raw["views"]], ["top_regions"])
+
+        # A fresh read (as after a reload) lists the view and the SQL editor payload has it.
+        listed = list_saved_views(self.demo_path)
+        self.assertEqual([item["sql_name"] for item in listed], ["top_regions"])
+        payload = run_catalog_sql(self.project, self.base, sql="", project_path=self.demo_path)
+        self.assertEqual([item["sql_name"] for item in payload["views"]], ["top_regions"])
+
+        # The view's query runs again and gives the saved result.
+        rerun = run_catalog_sql(self.project, self.base, sql=view["sql"], project_path=self.demo_path)
+        self.assertEqual(rerun["columns"], ["region", "revenue"])
+        self.assertEqual(rerun["rows"][0][0], "West")
+        self.assertEqual(len(rerun["rows"]), 4)
+
+        # Views belong to one project, and a project without a file path has none.
+        self.assertEqual(list_saved_views(str(self.tmp / "other.pymorph")), [])
+        self.assertEqual(list_saved_views(None), [])
+        self.assertEqual(run_catalog_sql(self.project, self.base, sql="", project_path=None)["views"], [])
+
+    def test_chart_view_keeps_columns_and_save_again_updates_in_place(self):
+        saved = save_view(
+            self.demo_path,
+            name="Revenue by region",
+            sql=self.query,
+            kind="chart",
+            chart={"x": "region", "y": "revenue"},
+        )
+        self.assertTrue(saved["created"])
+        self.assertEqual(saved["view"]["kind"], "chart")
+        self.assertEqual(saved["view"]["chart"], {"x": "region", "y": "revenue"})
+        created_at = saved["view"]["created_at"]
+
+        # Row count charts have an empty y column.
+        counted = save_view(
+            self.demo_path,
+            name="Regions counted",
+            sql=self.query,
+            kind="chart",
+            chart={"x": "region", "y": ""},
+        )
+        self.assertEqual(counted["view"]["chart"], {"x": "region", "y": ""})
+        self.assertEqual(
+            [item["sql_name"] for item in counted["views"]], ["regions_counted", "revenue_by_region"]
+        )
+
+        # Saving the same name again updates the view and keeps one entry per name.
+        updated = save_view(
+            self.demo_path,
+            name="Revenue by region",
+            sql='SELECT region, revenue FROM "summarize_by_region" WHERE revenue > 2000;',
+            kind="table",
+        )
+        self.assertFalse(updated["created"])
+        self.assertEqual(updated["view"]["kind"], "table")
+        self.assertEqual(updated["view"]["chart"], {"x": "", "y": ""})
+        self.assertEqual(updated["view"]["created_at"], created_at)
+        self.assertEqual(len(updated["views"]), 2)
+        self.assertEqual(
+            next(item for item in updated["views"] if item["sql_name"] == "revenue_by_region")["sql"],
+            'SELECT region, revenue FROM "summarize_by_region" WHERE revenue > 2000;',
+        )
+
+        # A bad kind falls back to a table view.
+        fallback = save_view(self.demo_path, name="Odd kind", sql=self.query, kind="pie")
+        self.assertEqual(fallback["view"]["kind"], "table")
+
+    def test_save_and_remove_reject_bad_input(self):
+        with self.assertRaises(StepError) as ctx:
+            save_view(None, name="Top", sql=self.query)
+        self.assertIn("Save the project file before you save a view.", str(ctx.exception))
+        cases = [
+            ({"name": " ", "sql": self.query}, "Enter a name for the view."),
+            ({"name": "---", "sql": self.query}, "Enter a name with letters or numbers for the view."),
+            ({"name": "Top", "sql": "  "}, "Enter a SQL query"),
+            (
+                {"name": "Top", "sql": self.query, "kind": "chart", "chart": {"x": "", "y": "revenue"}},
+                "Choose a column for the chart X axis.",
+            ),
+            ({"name": "Top", "sql": self.query, "kind": "chart", "chart": None}, "Choose a column for the chart X axis."),
+        ]
+        for kwargs, expected in cases:
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(StepError) as ctx:
+                    save_view(self.demo_path, **kwargs)
+                self.assertIn(expected, str(ctx.exception))
+        self.assertEqual(list((self.tmp / "data").rglob("views.json")), [])
+
+        save_view(self.demo_path, name="Top", sql=self.query)
+        with self.assertRaises(StepError) as ctx:
+            delete_saved_view(None, "top")
+        self.assertIn("no saved file path", str(ctx.exception))
+        for bad in ("", "Bad Key!"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(StepError) as ctx:
+                    delete_saved_view(self.demo_path, bad)
+                self.assertIn("Choose a saved view to remove.", str(ctx.exception))
+        with self.assertRaises(StepError) as ctx:
+            delete_saved_view(self.demo_path, "missing")
+        self.assertIn("The saved view 'missing' was not found.", str(ctx.exception))
+
+    def test_remove_view_keeps_other_views_and_corrupt_file_counts_as_empty(self):
+        save_view(self.demo_path, name="Alpha", sql=self.query)
+        save_view(self.demo_path, name="Beta", sql=self.query, kind="chart", chart={"x": "region", "y": "revenue"})
+        removed = delete_saved_view(self.demo_path, "alpha")
+        self.assertEqual(removed["removed"]["sql_name"], "alpha")
+        self.assertEqual([item["sql_name"] for item in removed["views"]], ["beta"])
+        self.assertEqual([item["sql_name"] for item in list_saved_views(self.demo_path)], ["beta"])
+
+        file = next((self.tmp / "data").rglob("views.json"))
+        file.write_text("{not json", encoding="utf-8")
+        self.assertEqual(list_saved_views(self.demo_path), [])
+        # Bad entries inside a good file are skipped.
+        file.write_text(
+            json.dumps(
+                {
+                    "project": self.demo_path,
+                    "views": [
+                        {"sql_name": "Bad Key", "name": "Bad", "sql": "SELECT 1"},
+                        {"sql_name": "empty_sql", "name": "Empty", "sql": " "},
+                        {"sql_name": "good", "name": "Good", "kind": "chart", "sql": "SELECT 1", "chart": {"x": "region"}},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        views = list_saved_views(self.demo_path)
+        self.assertEqual([item["sql_name"] for item in views], ["good"])
+        self.assertEqual(views[0]["chart"], {"x": "region", "y": ""})
+
+
 class CatalogServerTests(server_tests.ServerTestCase):
     def setUp(self):
         super().setUp()
@@ -1208,6 +1375,78 @@ class CatalogServerTests(server_tests.ServerTestCase):
             self.assertIn("project object", bad_project["error"])
 
 
+    def test_views_routes_save_list_and_delete(self):
+        base = {
+            "project": self.state["project"],
+            "project_dir": self.state["project_dir"],
+            "project_path": self.state["path"],
+        }
+        query = 'SELECT region, revenue FROM "summarize_by_region" ORDER BY revenue DESC;'
+        with env_overrides(PYMORPH_DATA_DIR=str(self.tmp / "data")):
+            status, empty = self.request("POST", "/api/sql", {**base, "sql": ""})
+            self.assertEqual(status, 200)
+            self.assertEqual(empty["views"], [])
+
+            status, saved = self.request(
+                "POST",
+                "/api/views/save",
+                {**base, "name": "Top regions", "sql": query, "kind": "chart", "chart": {"x": "region", "y": "revenue"}},
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(saved["created"])
+            self.assertEqual(saved["view"]["sql_name"], "top_regions")
+            self.assertEqual(saved["view"]["kind"], "chart")
+            self.assertEqual(saved["view"]["chart"], {"x": "region", "y": "revenue"})
+            self.assertEqual(len(list((self.tmp / "data").rglob("views.json"))), 1)
+
+            status, listed = self.request("POST", "/api/sql", {**base, "sql": ""})
+            self.assertEqual(status, 200)
+            self.assertEqual([item["sql_name"] for item in listed["views"]], ["top_regions"])
+
+            status, updated = self.request(
+                "POST", "/api/views/save", {**base, "name": "Top regions", "sql": query, "kind": "table"}
+            )
+            self.assertEqual(status, 200)
+            self.assertFalse(updated["created"])
+            self.assertEqual(updated["view"]["kind"], "table")
+            self.assertEqual(len(updated["views"]), 1)
+
+            status, removed = self.request("POST", "/api/views/delete", {**base, "sql_name": "top_regions"})
+            self.assertEqual(status, 200)
+            self.assertEqual(removed["removed"]["sql_name"], "top_regions")
+            self.assertEqual(removed["views"], [])
+
+            status, missing = self.request("POST", "/api/views/delete", {**base, "sql_name": "top_regions"})
+            self.assertEqual(status, 400)
+            self.assertIn("was not found", missing["error"])
+
+            status, unsaved = self.request(
+                "POST",
+                "/api/views/save",
+                {"project": self.state["project"], "project_dir": self.state["project_dir"], "name": "Top", "sql": query},
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("Save the project file before you save a view.", unsaved["error"])
+
+            status, no_name = self.request("POST", "/api/views/save", {**base, "name": "", "sql": query})
+            self.assertEqual(status, 400)
+            self.assertIn("Enter a name for the view.", no_name["error"])
+
+            status, no_sql = self.request("POST", "/api/views/save", {**base, "name": "Top", "sql": 5})
+            self.assertEqual(status, 400)
+            self.assertIn("Enter a SQL query", no_sql["error"])
+
+            status, no_x = self.request(
+                "POST", "/api/views/save", {**base, "name": "Top", "sql": query, "kind": "chart", "chart": {}}
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("Choose a column for the chart X axis.", no_x["error"])
+
+            status, bad_delete = self.request("POST", "/api/views/delete", base)
+            self.assertEqual(status, 400)
+            self.assertIn("Choose a saved view to remove.", bad_delete["error"])
+
+
 class LicenseAndDocsTests(unittest.TestCase):
     def test_mit_license_file_and_metadata(self):
         self.assertTrue(LICENSE.is_file(), "LICENSE file is missing")
@@ -1252,6 +1491,10 @@ class LicenseAndDocsTests(unittest.TestCase):
             "Saved projects (projects/)",
             "Scope",
             "Search",
+            "Save view",
+            "Bar chart",
+            "Remove view",
+            ".pymorph_data/views",
         ):
             self.assertIn(phrase, readme, f"README is missing: {phrase}")
         for phrase in (
@@ -1265,6 +1508,10 @@ class LicenseAndDocsTests(unittest.TestCase):
             "step_query",
             "**Catalog across projects and search.**",
             "failed_count",
+            "**SQL editor views and charts.**",
+            "POST /api/views/save",
+            "POST /api/views/delete",
+            ".pymorph_data/views",
             "POST /api/catalog",
             "POST /api/catalog/save",
             "POST /api/catalog/delete",
@@ -1286,6 +1533,11 @@ class LicenseAndDocsTests(unittest.TestCase):
             "used_tables",
             "Catalog across projects and search",
             "Saved projects (projects/)",
+            "SQL editor views and charts",
+            "Save view",
+            "Bar chart",
+            "POST /api/views/save",
+            "POST /api/views/delete",
         ):
             self.assertIn(phrase, roadmap, f"ROADMAP is missing: {phrase}")
         for phrase in (
@@ -1306,6 +1558,11 @@ class LicenseAndDocsTests(unittest.TestCase):
             "Recent",
             "### Catalog across projects and search",
             "Saved projects (projects/)",
+            "### Save SQL editor views and charts",
+            "Save view",
+            "Bar chart",
+            "Remove view",
+            ".pymorph_data/views",
         ):
             self.assertIn(phrase, tutorial, f"Tutorial is missing: {phrase}")
 

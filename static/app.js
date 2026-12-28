@@ -6428,10 +6428,256 @@ function copySqlResultCsv() {
   });
 }
 
+const SQL_VIEW_MAX_BARS = 12;
+
+function numericSqlColumns(columns, rows) {
+  return (Array.isArray(columns) ? columns : []).filter((name, index) => {
+    let seen = 0;
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const value = Array.isArray(row) ? row[index] : undefined;
+      if (value == null || value === '') continue;
+      if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+      seen += 1;
+    }
+    return seen > 0;
+  });
+}
+
+function sqlViewChartData(columns, rows, chart) {
+  const cols = Array.isArray(columns) ? columns : [];
+  const data = Array.isArray(rows) ? rows : [];
+  const spec = chart && typeof chart === 'object' ? chart : {};
+  const xName = String(spec.x || '');
+  const yName = String(spec.y || '');
+  const xIndex = cols.indexOf(xName);
+  if (xIndex < 0) return { error: `The chart column '${xName}' is not in the result.` };
+  const yIndex = yName ? cols.indexOf(yName) : -1;
+  if (yName && yIndex < 0) return { error: `The chart column '${yName}' is not in the result.` };
+  const totals = new Map();
+  let skipped = 0;
+  data.forEach((row) => {
+    if (!Array.isArray(row)) return;
+    const rawLabel = row[xIndex];
+    const label = rawLabel == null || rawLabel === '' ? '(empty)' : String(rawLabel);
+    let amount = 1;
+    if (yIndex >= 0) {
+      const value = row[yIndex];
+      if (typeof value !== 'number' || !Number.isFinite(value)) { skipped += 1; return; }
+      amount = value;
+    }
+    totals.set(label, (totals.get(label) || 0) + amount);
+  });
+  const bars = Array.from(totals.entries())
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+  return { bars, skipped, xName, yName, xLabel: xName, yLabel: yName ? `Total ${yName}` : 'Row count' };
+}
+
+function formatChartValue(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '';
+  if (Number.isInteger(value)) return formatInt(value);
+  return String(Math.round(value * 100) / 100);
+}
+
+function sqlViewChartHtml(result, view) {
+  const columns = Array.isArray(result.columns) ? result.columns : [];
+  const rows = Array.isArray(result.rows) ? result.rows : [];
+  const data = sqlViewChartData(columns, rows, view.chart || {});
+  if (data.error) return callout(esc(data.error), 'warn', 'alert');
+  if (!data.bars.length) return callout('No rows to chart. Run the query again or pick other chart columns.', 'info', 'info');
+  const shown = data.bars.slice(0, SQL_VIEW_MAX_BARS);
+  const max = Math.max(...shown.map((bar) => bar.value), 0);
+  const summary = shown.slice(0, 3).map((bar) => `${bar.label}: ${formatChartValue(bar.value)}`).join(', ');
+  const barsHtml = shown.map((bar) => {
+    const pct = max > 0 && bar.value > 0 ? Math.max(2, Math.round((bar.value / max) * 100)) : 0;
+    return `<div class="view-bar-row">
+      <span class="view-bar-label" title="${esc(bar.label)}">${esc(bar.label)}</span>
+      <span class="view-bar-track"><span class="view-bar-fill" style="width: ${pct}%"></span></span>
+      <span class="view-bar-value">${esc(formatChartValue(bar.value))}</span>
+    </div>`;
+  }).join('');
+  const notes = [`${data.yLabel} by ${data.xLabel}.`];
+  if (data.bars.length > shown.length) notes.push(`Showing the top ${formatInt(shown.length)} of ${formatInt(data.bars.length)} groups.`);
+  if (data.skipped) notes.push(`${plural(data.skipped, 'row was', 'rows were')} skipped because ${data.yName} is not a number.`);
+  return `<div class="view-chart" role="img" aria-label="${esc(`Bar chart: ${data.yLabel} by ${data.xLabel}. ${summary}`)}">
+    <div class="view-chart-bars">${barsHtml}</div>
+    <p class="field-hint view-chart-note">${esc(notes.join(' '))}</p>
+  </div>`;
+}
+
+function sqlViewDialog({ columns, rows, initial = {} }) {
+  return new Promise((resolve) => {
+    const cols = Array.isArray(columns) ? columns : [];
+    const numeric = numericSqlColumns(cols, rows);
+    const init = initial && typeof initial === 'object' ? initial : {};
+    const chart = init.chart && typeof init.chart === 'object' ? init.chart : {};
+    const initialKind = init.kind === 'chart' ? 'chart' : 'table';
+    const xDefault = cols.includes(chart.x) ? chart.x : (cols[0] || '');
+    const yDefault = chart.y && numeric.includes(chart.y) ? chart.y : '';
+    const nameDefault = String(init.name || 'query_result');
+    showModal(`<div class="modal-backdrop"><div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="Save view">
+      <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('save', 18)}</span><div><h3>Save view</h3><p>Keep this query result as a table view or a bar chart. Opening the view runs the query again.</p></div></div><button type="button" class="icon-btn" id="viewDialogClose" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
+      <div class="modal-body">
+        <div class="view-field">
+          <label class="field-label" for="viewName">View name</label>
+          <input type="text" id="viewName" class="text-input" maxlength="60" spellcheck="false" autocomplete="off" value="${esc(nameDefault)}" placeholder="View name">
+        </div>
+        <div class="view-field">
+          <label class="field-label" for="viewKind">View type</label>
+          <select id="viewKind" class="select">
+            <option value="table"${initialKind === 'table' ? ' selected' : ''}>Table</option>
+            <option value="chart"${initialKind === 'chart' ? ' selected' : ''}>Bar chart</option>
+          </select>
+        </div>
+        <div class="view-chart-fields" id="viewChartFields">
+          <div class="view-field">
+            <label class="field-label" for="viewX">Chart labels (X axis)</label>
+            <select id="viewX" class="select">${cols.map((name) => `<option value="${esc(name)}"${name === xDefault ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select>
+          </div>
+          <div class="view-field">
+            <label class="field-label" for="viewY">Chart values (Y axis)</label>
+            <select id="viewY" class="select"><option value=""${yDefault === '' ? ' selected' : ''}>Count rows</option>${numeric.map((name) => `<option value="${esc(name)}"${name === yDefault ? ' selected' : ''}>Total ${esc(name)}</option>`).join('')}</select>
+          </div>
+          <p class="field-hint">Count rows shows the number of rows in each group. Pick a number column to show its total for each group.</p>
+        </div>
+        <p class="field-hint view-dialog-error" id="viewDialogError" style="display: none"></p>
+      </div>
+      <div class="modal-foot"><button type="button" class="btn btn-ghost" id="viewDialogCancel">Cancel</button><button type="button" class="btn btn-primary" id="viewDialogSave">Save view</button></div>
+    </div></div>`, { type: 'view-dialog', resolve });
+    const kindEl = $('#viewKind');
+    const chartEl = $('#viewChartFields');
+    const errorEl = $('#viewDialogError');
+    const showChart = () => {
+      if (chartEl) chartEl.style.display = kindEl && kindEl.value === 'chart' ? '' : 'none';
+    };
+    showChart();
+    if (kindEl) kindEl.addEventListener('change', showChart);
+    const fail = (message) => {
+      if (!errorEl) return;
+      errorEl.textContent = message;
+      errorEl.style.display = 'block';
+    };
+    const cancel = () => { hideModal(); resolve(null); };
+    const close = $('#viewDialogClose');
+    if (close) close.addEventListener('click', cancel);
+    const cancelBtn = $('#viewDialogCancel');
+    if (cancelBtn) cancelBtn.addEventListener('click', cancel);
+    const saveBtn = $('#viewDialogSave');
+    if (saveBtn) saveBtn.addEventListener('click', () => {
+      const nameInput = $('#viewName');
+      const name = String(nameInput ? nameInput.value : '').trim();
+      if (!name) { fail('Enter a name for the view.'); if (nameInput) nameInput.focus(); return; }
+      const kind = kindEl && kindEl.value === 'chart' ? 'chart' : 'table';
+      const chartValue = { x: '', y: '' };
+      if (kind === 'chart') {
+        const xEl = $('#viewX');
+        const yEl = $('#viewY');
+        const x = xEl ? xEl.value : '';
+        if (!x) { fail('Choose a column for the chart X axis.'); if (xEl) xEl.focus(); return; }
+        chartValue.x = x;
+        chartValue.y = yEl ? yEl.value : '';
+      }
+      hideModal();
+      resolve({ name, kind, chart: chartValue });
+    });
+    const nameEl = $('#viewName');
+    if (nameEl) {
+      try { nameEl.setSelectionRange(nameEl.value.length, nameEl.value.length); } catch (error) { /* ignore */ }
+      nameEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          const btn = $('#viewDialogSave');
+          if (btn) btn.click();
+        }
+      });
+    }
+  });
+}
+
+function openSqlView(sqlName) {
+  if (!sqlUI) return;
+  const view = (Array.isArray(sqlUI.views) ? sqlUI.views : []).find((item) => item.sql_name === sqlName);
+  if (!view) return;
+  sqlUI.sql = view.sql;
+  sqlUI.activeView = view;
+  sqlUI.error = '';
+  sqlUI.notice = '';
+  sqlUI.saveError = '';
+  const input = $('#sqlEditorInput');
+  if (input) input.value = view.sql;
+  runSqlEditor(true);
+}
+
+async function saveSqlView() {
+  if (!sqlUI || sqlUI.savingView || !sqlUI.result || !state.path) return;
+  const result = sqlUI.result;
+  const columns = Array.isArray(result.columns) ? result.columns : [];
+  const rows = Array.isArray(result.rows) ? result.rows : [];
+  if (!columns.length) return;
+  const active = sqlUI.activeView && typeof sqlUI.activeView === 'object' ? sqlUI.activeView : null;
+  const initial = active
+    ? { name: active.name, kind: active.kind, chart: active.chart || {} }
+    : { name: sqlUI.saveName || 'query_result', kind: 'table', chart: { x: columns[0], y: '' } };
+  const values = await sqlViewDialog({ columns, rows, initial });
+  if (!sqlUI) return;
+  if (!values) { renderSqlEditorModal(); return; }
+  const query = result.sql || sqlUI.sql || '';
+  sqlUI.savingView = true;
+  sqlUI.saveError = '';
+  sqlUI.notice = '';
+  renderSqlEditorModal();
+  try {
+    const data = await postJson('/api/views/save', { ...projectRequestBase(), name: values.name, sql: query, kind: values.kind, chart: values.chart });
+    if (!sqlUI) return;
+    sqlUI.savingView = false;
+    sqlUI.views = Array.isArray(data.views) ? data.views : [];
+    const saved = data.view || {};
+    if (sqlUI.activeView && saved.sql_name === sqlUI.activeView.sql_name) sqlUI.activeView = saved;
+    const kindLabel = saved.kind === 'chart' ? 'Bar chart' : 'Table';
+    sqlUI.notice = `${data.created ? 'Saved' : 'Updated'} the ${kindLabel.toLowerCase()} view <code>${esc(saved.name || values.name)}</code>. Open it from <strong>Views</strong> on the left to run its query again.`;
+    renderSqlEditorModal();
+    toast(`${data.created ? 'Saved' : 'Updated'} view ${saved.sql_name || values.name}.`, 'success', 3400);
+  } catch (error) {
+    if (!sqlUI) return;
+    sqlUI.savingView = false;
+    sqlUI.saveError = error.message || String(error);
+    renderSqlEditorModal();
+  }
+}
+
+async function deleteSqlView() {
+  if (!sqlUI || !sqlUI.activeView) return;
+  const view = sqlUI.activeView;
+  const ok = await confirmDialog({
+    title: 'Remove view?',
+    message: `Remove the saved view “${view.name}” (${view.sql_name})? The query stays in the SQL editor.`,
+    confirmLabel: 'Remove view',
+    danger: true,
+  });
+  if (!sqlUI) return;
+  if (!ok) { renderSqlEditorModal(); return; }
+  try {
+    const data = await postJson('/api/views/delete', { ...projectRequestBase(), sql_name: view.sql_name });
+    if (!sqlUI) return;
+    sqlUI.views = Array.isArray(data.views) ? data.views : [];
+    if (sqlUI.activeView && sqlUI.activeView.sql_name === view.sql_name) sqlUI.activeView = null;
+    sqlUI.saveError = '';
+    sqlUI.notice = `Removed the view <code>${esc(view.name)}</code>. The query stays in the editor.`;
+    renderSqlEditorModal();
+    toast(`Removed view ${view.sql_name}.`, 'success', 3200);
+  } catch (error) {
+    if (!sqlUI) return;
+    sqlUI.saveError = error.message || String(error);
+    renderSqlEditorModal();
+  }
+}
+
 function sqlEditorHtml() {
   const ui = sqlUI || {};
   const tables = Array.isArray(ui.tables) ? ui.tables : [];
   const recent = Array.isArray(ui.recent) ? ui.recent : [];
+  const views = Array.isArray(ui.views) ? ui.views : [];
+  const activeView = ui.activeView && typeof ui.activeView === 'object' ? ui.activeView : null;
   const result = ui.result;
   const tableItems = tables.length
     ? tables.map((table) => `<button type="button" class="sql-table-btn" data-sql-table="${esc(table.name)}" title="Add ${esc(table.name)} to the query">
@@ -6457,6 +6703,7 @@ function sqlEditorHtml() {
     let saveRow = '';
     if (Array.isArray(result.columns) && result.columns.length) {
       const saveName = ui.saveName == null ? 'query_result' : ui.saveName;
+      const canSaveView = !!state.path;
       const stepInfo = sqlUseAsStepInfo();
       const stepHint = stepInfo.ok
         ? `Adds a SQL step after <strong>${esc(stepInfo.stepName)}</strong>. The table <code>${esc(stepInfo.table)}</code> becomes <code>input</code> (the previous step).`
@@ -6467,10 +6714,18 @@ function sqlEditorHtml() {
         <button type="button" class="btn btn-secondary btn-compact" id="sqlSaveBtn" ${ui.saving ? 'disabled' : ''}>${icon('save', 14)} ${ui.saving ? 'Saving…' : 'Save to catalog'}</button>
         <button type="button" class="btn btn-secondary btn-compact" id="sqlCopyCsvBtn">${icon('copy', 14)} Copy CSV</button>
         <button type="button" class="btn btn-secondary btn-compact" id="sqlUseStepBtn" ${stepInfo.ok ? '' : 'disabled'}>${icon('plus', 14)} Use as SQL step</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="sqlSaveViewBtn" title="${canSaveView ? 'Save this result as a named table view or bar chart' : 'Save the project file before you save a view.'}" ${ui.savingView || !canSaveView ? 'disabled' : ''}>${icon('table', 14)} ${ui.savingView ? 'Saving view…' : 'Save view'}</button>
       </div>
-      <p class="field-hint sql-step-hint" id="sqlUseStepHint">${stepHint}</p>`;
+      <p class="field-hint sql-step-hint" id="sqlUseStepHint">${stepHint}${canSaveView ? '' : ' Save the project file (Ctrl+S) before you save a view.'}</p>`;
     }
-    resultHtml = `${noticeHtml}${saveErrorHtml}<div class="sql-result-head"><span>${esc(countText)}</span><span>${esc(formatDuration(result.duration_ms || 0))}</span></div>${saveRow}${sampleTableHtml(result.columns, rows, { rowNumbers: true })}`;
+    const useChart = !!(activeView && activeView.kind === 'chart');
+    const viewHeadHtml = activeView
+      ? `<div class="view-head"><div class="catalog-meta"><span class="catalog-badge saved">View: ${esc(activeView.name)}</span><span class="catalog-badge">${useChart ? 'Bar chart' : 'Table'}</span></div><button type="button" class="btn btn-secondary btn-compact" id="sqlDeleteViewBtn">${icon('trash', 14)} Remove view</button></div>`
+      : '';
+    const bodyHtml = useChart
+      ? sqlViewChartHtml(result, activeView)
+      : sampleTableHtml(result.columns, rows, { rowNumbers: true });
+    resultHtml = `${noticeHtml}${saveErrorHtml}<div class="sql-result-head"><span>${esc(countText)}</span><span>${esc(formatDuration(result.duration_ms || 0))}</span></div>${viewHeadHtml}${saveRow}${bodyHtml}`;
     if (result.truncated) resultHtml += '<p class="field-hint">Add a WHERE clause or a LIMIT to narrow the result. Copy CSV copies the rows shown. Saving to the catalog saves the full query result.</p>';
   } else if (ui.loading) {
     resultHtml = '<div class="loading-pane"><span class="big-spinner"></span><span>Reading project tables…</span></div>';
@@ -6478,13 +6733,22 @@ function sqlEditorHtml() {
     resultHtml = `<div class="state-pane compact"><span class="state-icon">${icon('code', 22)}</span><h3>Write a query and press Run query</h3><p>Every step output is a table. Click a table on the left to add its name, then run the SELECT.</p></div>`;
   }
   return `<div class="modal-backdrop"><div class="modal modal-xl sql-modal" role="dialog" aria-modal="true" aria-label="SQL editor">
-    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('code', 18)}</span><div><h3>SQL editor</h3><p>Query the tables from this project with DuckDB. SELECT only. Copy the rows as CSV, save a result to the catalog, or use the query as a SQL step.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
+    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('code', 18)}</span><div><h3>SQL editor</h3><p>Query the tables from this project with DuckDB. SELECT only. Copy the rows as CSV, save a result to the catalog, save a view as a table or bar chart, or use the query as a SQL step.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
     <div class="modal-body">
       <div class="sql-layout">
         <aside class="sql-side" aria-label="Tables in this project">
           <div class="data-pane-label">TABLES <span class="count-badge">${formatInt(tables.length)}</span></div>
           <p class="field-hint sql-side-hint">Click a table to add its name to the query.</p>
           <div class="sql-tables" id="sqlTables">${tableItems}</div>
+          <div class="sql-views" aria-label="Saved views">
+            <div class="data-pane-label">VIEWS <span class="count-badge">${formatInt(views.length)}</span></div>
+            ${views.length
+              ? `<div class="sql-recent-list" id="sqlViewList">${views.map((view) => `<button type="button" class="sql-view-btn${activeView && activeView.sql_name === view.sql_name ? ' is-selected' : ''}" data-sql-view="${esc(view.sql_name)}" title="${esc(view.name)} · ${view.kind === 'chart' ? 'Bar chart' : 'Table'}">
+        <span class="sql-view-name">${esc(view.name)}</span>
+        <span class="sql-view-kind">${view.kind === 'chart' ? 'Bar chart' : 'Table'}</span>
+      </button>`).join('')}</div>`
+              : '<p class="field-hint sql-recent-hint" id="sqlViewHint">Save a query result with Save view to keep a table view or bar chart here.</p>'}
+          </div>
           <div class="sql-recent" aria-label="Recent queries">
             <div class="data-pane-label">RECENT <span class="count-badge">${formatInt(recent.length)}</span></div>
             ${recent.length
@@ -6526,10 +6790,11 @@ function insertSqlTableName(name) {
   try { input.setSelectionRange(caret, caret); } catch (error) { /* ignore */ }
 }
 
-async function runSqlEditor() {
+async function runSqlEditor(fromView = false) {
   if (!sqlUI || sqlUI.running) return;
   const input = $('#sqlEditorInput');
   if (input) sqlUI.sql = input.value;
+  if (fromView !== true) sqlUI.activeView = null;
   const query = String(sqlUI.sql || '').trim();
   if (!query) {
     sqlUI.error = 'Enter a SQL query first.';
@@ -6548,6 +6813,11 @@ async function runSqlEditor() {
     if (!sqlUI) return;
     sqlUI.result = data;
     if (Array.isArray(data.tables)) sqlUI.tables = data.tables;
+    if (Array.isArray(data.views)) sqlUI.views = data.views;
+    if (sqlUI.activeView) {
+      const current = (sqlUI.views || []).find((item) => item.sql_name === sqlUI.activeView.sql_name);
+      sqlUI.activeView = current || null;
+    }
     sqlUI.error = '';
   } catch (error) {
     if (!sqlUI) return;
@@ -6574,7 +6844,12 @@ function bindSqlEditorModal() {
     });
   }
   const runBtn = $('#sqlRunBtn');
-  if (runBtn) runBtn.addEventListener('click', runSqlEditor);
+  if (runBtn) runBtn.addEventListener('click', () => runSqlEditor());
+  $$('[data-sql-view]').forEach((btn) => btn.addEventListener('click', () => openSqlView(btn.dataset.sqlView || '')));
+  const saveViewBtn = $('#sqlSaveViewBtn');
+  if (saveViewBtn && !saveViewBtn.disabled) saveViewBtn.addEventListener('click', saveSqlView);
+  const deleteViewBtn = $('#sqlDeleteViewBtn');
+  if (deleteViewBtn) deleteViewBtn.addEventListener('click', deleteSqlView);
   const saveNameInput = $('#sqlSaveName');
   if (saveNameInput) saveNameInput.addEventListener('input', () => { if (sqlUI) sqlUI.saveName = saveNameInput.value; });
   const saveBtn = $('#sqlSaveBtn');
@@ -6633,6 +6908,7 @@ async function refreshSqlEditorTables() {
     const data = await postJson('/api/sql', { ...projectRequestBase(), sql: '' });
     if (!sqlUI) return;
     sqlUI.tables = Array.isArray(data.tables) ? data.tables : [];
+    if (Array.isArray(data.views)) sqlUI.views = data.views;
     if (!String(sqlUI.sql || '').trim() && sqlUI.tables.length) {
       const last = sqlUI.tables[sqlUI.tables.length - 1];
       sqlUI.sql = `SELECT * FROM ${sqlQuoteName(last.name)} LIMIT 100;`;
@@ -6648,7 +6924,7 @@ async function refreshSqlEditorTables() {
 
 async function openSqlEditor(prefill = '') {
   if (!state.project) return;
-  sqlUI = { tables: [], sql: typeof prefill === 'string' ? prefill : '', result: null, error: '', loading: true, running: false, saveName: 'query_result', notice: '', saveError: '', saving: false, recent: sqlRecentLoad() };
+  sqlUI = { tables: [], views: [], activeView: null, sql: typeof prefill === 'string' ? prefill : '', result: null, error: '', loading: true, running: false, saveName: 'query_result', notice: '', saveError: '', saving: false, savingView: false, recent: sqlRecentLoad() };
   renderSqlEditorModal();
   await refreshSqlEditorTables();
 }

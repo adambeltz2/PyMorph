@@ -1075,10 +1075,34 @@ body.high-contrast .sidebar :focus-visible { outline-color: #fff; }
 .sql-recent-btn { display: block; width: 100%; padding: 6px 8px; text-align: left; color: #1e1b4b; font-family: var(--mono); font-size: 10.5px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #fff; border: 1px solid var(--line-soft); border-radius: 8px; cursor: pointer; }
 .sql-recent-btn:hover { background: #fafaff; border-color: #b9baf5; }
 .sql-recent-btn:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 1px; }
+.sql-views { flex: none; display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-soft); min-height: 0; max-height: 148px; }
+.sql-views .data-pane-label { margin: 0; }
+.sql-view-btn { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 8px; text-align: left; background: #fff; border: 1px solid var(--line-soft); border-radius: 8px; cursor: pointer; }
+.sql-view-btn:hover { background: #fafaff; border-color: #b9baf5; }
+.sql-view-btn.is-selected { background: var(--accent-soft); border-color: #c7d2fe; }
+.sql-view-btn:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 1px; }
+.sql-view-name { color: #1e1b4b; font-size: 11.5px; font-weight: 650; overflow-wrap: anywhere; }
+.sql-view-kind { color: #667085; font-size: 10.5px; }
+.view-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
+.view-head .catalog-meta { margin-top: 0; }
+.view-chart { margin: 4px 0 6px; padding: 10px 12px; background: #fcfcff; border: 1px solid var(--line-soft); border-radius: 10px; }
+.view-chart-bars { display: flex; flex-direction: column; gap: 6px; }
+.view-bar-row { display: grid; grid-template-columns: minmax(64px, 140px) minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.view-bar-label { color: #344054; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-bar-track { display: block; height: 12px; background: #e7e9f2; border-radius: 999px; overflow: hidden; }
+.view-bar-fill { display: block; height: 100%; background: #5b5bd6; border-radius: 999px; }
+.view-bar-value { color: #182230; font-size: 11.5px; font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; }
+.view-chart-note { margin: 8px 0 0; }
+.view-field { display: flex; flex-direction: column; margin-bottom: 10px; }
+.view-chart-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.view-chart-fields .field-hint { grid-column: 1 / -1; margin: 0; }
+.view-dialog-error { margin: 0; color: #b42318; }
 .state-pane.compact { padding: 26px 14px; }
 .state-pane.compact h3 { font-size: 14px; }
 .state-pane.compact p { font-size: 12px; }
-body.high-contrast .catalog-item, body.high-contrast .catalog-item-saved, body.high-contrast .sql-table-btn, body.high-contrast .sql-recent-btn, body.high-contrast .sql-editor-input { border: 2px solid #000; background: #fff; }
+body.high-contrast .catalog-item, body.high-contrast .catalog-item-saved, body.high-contrast .sql-table-btn, body.high-contrast .sql-recent-btn, body.high-contrast .sql-view-btn, body.high-contrast .sql-editor-input { border: 2px solid #000; background: #fff; }
+body.high-contrast .view-chart { border: 2px solid #000; background: #fff; }
+body.high-contrast .view-bar-fill { background: #000; }
 @media (max-width: 760px) {
   .modal.modal-xl { height: min(88vh, 760px); }
   .catalog-modal .modal-body, .sql-modal .modal-body { display: block; overflow-y: auto; }

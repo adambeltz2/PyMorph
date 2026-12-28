@@ -1814,6 +1814,13 @@ A plugin step runs a Python function from a `.py` file inside the project folder
 7. To put a query inside the workflow, click **Use as SQL step**. It works when the query reads one table. PyMorph adds a **SQL query** step after that table's step, with the query filled in and the table name changed to `input` (the previous step). A query that reads two or more tables cannot become a SQL step: add a **SQL query** step by hand instead.
 8. In the catalog, **Query in SQL editor** opens the editor with a query for the selected table.
 
+### Save SQL editor views and charts
+
+1. In **SQL**, run a query, then click **Save view**. Type a **View name** and pick a **View type**: **Table** keeps the rows as a table view, and **Bar chart** draws a bar chart. Click **Save view** in the dialog. Saving needs a saved project file.
+2. For a **Bar chart**, pick **Chart labels (X axis)** and **Chart values (Y axis)**. **Count rows** shows the number of rows in each group; pick a number column to show its total for each group. The chart sorts the bars from high to low and shows up to 12 groups.
+3. Saved views are listed under **Views** on the left side of the SQL editor with their type. Click a view to load its query and run it again. A table view shows its rows; a bar chart shows counts or totals. Views stay in `.pymorph_data/views` under the project file path, so they stay after you reload the app.
+4. Saving a view with the same name again updates it. Click **Remove view** in the view header to delete a saved view, then confirm the dialog. The query stays in the editor.
+
 ### Save catalog tables and versions
 
 1. Open **Catalog**, pick a live table on the left, and click **Save to catalog**. PyMorph runs the current project in preview mode and saves the full output of that step as a Parquet copy in `.pymorph_data/catalog`, under the project file path. The table appears in the **Saved tables** list beside the live tables.
