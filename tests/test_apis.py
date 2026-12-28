@@ -14,6 +14,7 @@ from pymorph.apis import (
     clean_api_connection,
     fetch_api_table,
     plan_api_request,
+    sample_request_config,
     test_api_connection,
 )
 from pymorph.projects import load_project_file, new_project, normalize_project, save_project_file
@@ -225,6 +226,37 @@ class ApiTestCase(unittest.TestCase):
 
     # -- requests, auth, and response parsing --------------------------------
 
+    def test_sample_request_config_keeps_first_page_params_and_stops(self):
+        paged = sample_request_config(
+            {
+                "method": "GET",
+                "path": "/json",
+                "params": [{"name": "limit", "value": "5"}, {"name": "page", "value": "9"}, {"name": "q", "value": "ann"}],
+                "pagination": "page",
+                "page_param": "page",
+                "page_start": 2,
+                "page_size_param": "limit",
+                "page_size": 3,
+                "resume": True,
+            }
+        )
+        self.assertEqual(paged["pagination"], "none")
+        self.assertIs(paged["resume"], False)
+        self.assertEqual(
+            paged["params"],
+            [{"name": "q", "value": "ann"}, {"name": "page", "value": "2"}, {"name": "limit", "value": "3"}],
+        )
+        offset = sample_request_config(
+            {"method": "GET", "pagination": "offset", "offset_param": "skip", "page_size_param": "take", "page_size": 10}
+        )
+        self.assertEqual(offset["pagination"], "none")
+        self.assertEqual(offset["params"], [{"name": "skip", "value": "0"}, {"name": "take", "value": "10"}])
+        plain = {"method": "GET", "path": "/json", "params": [{"name": "a", "value": "1"}]}
+        sample = sample_request_config(plain)
+        self.assertEqual(sample["pagination"], "none")
+        self.assertEqual(sample["params"], [{"name": "a", "value": "1"}])
+        self.assertNotIn("pagination", plain)
+
     def test_get_json_with_params_auth_headers_and_env_refs(self):
         with env_overrides(PYMORPH_TEST_API_KEY="s3cret", PYMORPH_TEST_PARAM="hello world"):
             conn = self.connection(
@@ -435,6 +467,23 @@ class ApiTestCase(unittest.TestCase):
             normalize_project({"api_connections": "nope"})
         with self.assertRaisesRegex(ProjectError, "API connection 1"):
             normalize_project({"api_connections": ["nope"]})
+
+
+class ApiSampleDocsTests(unittest.TestCase):
+    def test_docs_cover_rest_sample_request_and_followup_5(self):
+        root = Path(__file__).resolve().parent.parent
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        tutorial = (root / "tutorial" / "PyMorph-Studio-Tutorial.md").read_text(encoding="utf-8")
+        guide = (root / "tutorial" / "Tutorial-Projects.md").read_text(encoding="utf-8")
+        changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+        roadmap = (root / "ROADMAP.md").read_text(encoding="utf-8")
+        for phrase in ("Sample request", "Test sample request", "Test with sample read"):
+            self.assertIn(phrase, readme)
+            self.assertIn(phrase, tutorial)
+            self.assertIn(phrase, guide)
+            self.assertIn(phrase, changelog)
+        self.assertNotIn("| 5 | Sample read and test for REST connections | 2 to 3 days | Test connection", roadmap)
+        self.assertIn("follow-up 5", roadmap.lower())
 
 
 if __name__ == "__main__":

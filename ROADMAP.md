@@ -2,9 +2,9 @@
 
 This file lists the next steps for PyMorph Studio. Do the steps in order. Each step says why it matters and how to know it is done.
 
-## Where the project is now (27 December 2026)
+## Where the project is now (28 December 2026)
 
-- Version 0.6.0 is in progress on `main` (27 December 2026). The six **Next steps (agent plan, 27 December 2026)** items are done in code, docs, tests, screenshots, and clips, and the version is bumped to 0.6.0. No `v0.6.0` tag or release exists yet. Manual checks remain in **Your list**.
+- Version 0.6.0 is in progress on `main`. The six **Next steps (agent plan, 27 December 2026)** items are done in code, docs, tests, screenshots, and clips, and the version is bumped to 0.6.0. The **Flowfile-inspired features (28 December 2026)** are also in: MIT License, data catalog, and SQL editor, on top of the live step preview that was already in the app. No `v0.6.0` tag or release exists yet. Manual checks remain in **Your list**.
 - Version 0.5.0 is released on GitHub. Tag `v0.5.0` has the three bundles (`pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, `pymorph-studio-macos.zip`) and the Docker image `ghcr.io/adambeltz2/pymorph` (tags `0.5.0`, `0.5`, `latest`). The bundles are unsigned because no signing secrets are set.
 - CI is green on Linux, Windows, and macOS with Python 3.10 to 3.13, plus the `browser`, `performance`, and live MySQL and SQL Server jobs.
 - Release workflow check (27 December 2026): a manual run of `.github/workflows/release.yml` on `main` (run 7, run ID `52138539760`) passed on Linux, Windows, macOS, Docker, and live databases with zero warnings. All actions run on Node.js 24. On a manual run, the Docker login step and the `release` job are skipped. So the tag-only release steps (artifact download, GHCR login, and GitHub Release) are still untested until a release tag.
@@ -148,12 +148,41 @@ These are the next tasks after the 0.6.0 work, in order. Start at the top unless
 | 2 | Complete the manual checks in **Your list** | Your time | Live Google reads and writes (items 4 and 7), Airtable (item 8), email and scheduler alerts (item 6), and signing secrets (item 3). Then tag and publish `v0.6.0` and run the Release workflow. |
 | 3 | Harden Google and BigQuery writes | 1 to 2 days | Done (27 December 2026): each BigQuery row gets a stable `insertId` made from the target table, row number, and row values, so a retry does not add duplicates. Sheets append has an **Include column header row when appending** setting, off by default. Tests cover a retry after HTTP 503, the header row, and **Check data** before **Send to API** (a failed check skips the write). Docs, changelog, and helper tests are updated. The docs note that BigQuery keeps insert IDs for a short dedupe window only, so a repeated run in that window can have identical rows dropped. Screenshot 18 is refreshed with the append header checkbox, and the browser test checks that checkbox. |
 | 4 | Shared connections polish | 1 to 2 days | Done (27 December 2026): `pymorph connections test --shared` tests the shared list (project path optional, only sets the base folder; `--name` and `--json` work). Project copies store `shared_id` and show **From shared connection** in the list. Shared connections have an edit button, and a project copy shows **Update shared connection**; both ask for a confirm that warns about other projects. **Update shared connection** from a project copy also saves that copy. Docs, changelog, CLI tests, store tests, and the browser test cover the new behavior. |
-| 5 | Sample read and test for REST connections | 2 to 3 days | Test connection sends GET to the base URL only. Add an optional sample request built from a Load from API step for REST too, and show the first rows in the editor. |
+| 5 | Sample read and test for REST connections | 2 to 3 days | Done (27 December 2026): **Test with sample read** works for REST **Load from API** steps. It sends GET only (other methods ask for Run), keeps the first page parameters, stops after one response, and shows the columns and the first rows. A saved REST connection editor has **Sample request (optional)**: pick a GET Load from API step, and **Test sample request** sends that step's request with the unsaved connection values and shows the first rows. Nothing is written. Unit, route, browser, and docs tests cover the change. |
 | 6 | More connectors and writes | 4 to 7 days | Add Notion reads or Airtable writes after the live Airtable check passes. Each provider needs sign-in, mock tests, docs, and a live check in **Your list**. |
+| 7 | MIT License, data catalog, and SQL editor | 4 to 7 days | Done (28 December 2026): see **Flowfile-inspired features** below. Unit, route, browser, and docs tests cover the change. |
 
 ### Next pick
 
-Follow-up 1 (refresh tutorial screenshots and clips), follow-up 3 (harden Google and BigQuery writes), and follow-up 4 (shared connections polish) are done. Next is **Your list** when the accounts and certificates are ready, or follow-up 5 (sample read and test for REST connections) as the next agent-only code task.
+Follow-up 1 (refresh tutorial screenshots and clips), follow-up 3 (harden Google and BigQuery writes), follow-up 4 (shared connections polish), follow-up 5 (sample read and test for REST connections), and follow-up 7 (MIT License, data catalog, and SQL editor) are done. Next is **Your list** when the accounts and certificates are ready, then follow-up 6 (more connectors and writes) after the live Airtable check passes. The next agent-only steps are phases 2 and up under **Flowfile-inspired features** below.
+
+## Flowfile-inspired features (28 December 2026)
+
+Flowfile (flowfile.io) is a visual ETL tool with a canvas, a data catalog, a SQL editor, dashboards, and a Python view. PyMorph Studio is an ETL tool too. This section records what we took from Flowfile, how each part fits the app, and what comes next.
+
+### What is in 0.6.0 now
+
+| Item | Status | How it fits PyMorph Studio |
+| --- | --- | --- |
+| MIT License | Done (28 December 2026) | `LICENSE`, `pyproject.toml` license field, package and PyInstaller data, README License section, tutorial. |
+| Preview data at every step | Already in the app; catalog extends it (28 December 2026) | The preview panel updates live for the selected step, and each step card shows row and column counts. The new data catalog adds the first rows and column summary for every step output in one place, so you can check any step without selecting it first. |
+| Data catalog | Done (28 December 2026) | **Catalog** in the top bar lists every table the project makes with preview rows, columns, column summary, and lineage (inputs, used by, output). It runs the current project in preview mode, so unsaved edits show and nothing is written. Tables are live step outputs, not saved copies yet. |
+| SQL editor | Done (28 December 2026) | **SQL** in the top bar opens a DuckDB editor over the project tables. Each step output gets a stable SQL name from the step name. It runs one SELECT, shows up to 500 rows, and writes nothing. External access is off, as in the SQL query step. |
+
+The workflow stays a linear list of steps. These features add reading and checking tools around it; they do not change the project file format or the run path.
+
+### How to work the next parts in (in order)
+
+| Order | Item | Size | How it fits | Done when |
+| --- | --- | --- | --- | --- |
+| 1 | Saved catalog tables and versions | 3 to 5 days | Add **Save to catalog** (or catalog on Run) for an export or SQL result. Store a Parquet copy and metadata in the project folder or `.pymorph_data`, with row count, columns, source step, and last run time. The catalog then shows saved tables beside live step tables. | A saved table stays after reload, a second save keeps a version, and the catalog lists both. Tests and docs cover it. |
+| 2 | SQL editor extras | 1 to 2 days | Keep recent queries in the browser, copy results as CSV, and add **Use as SQL step** when the query only uses `input` (the previous step). | Queries survive closing the modal, Copy CSV works, and the step adds with the query filled in. Tests cover it. |
+| 3 | Catalog across projects and search | 2 to 3 days | Add a catalog scope choice for saved projects in `projects/`, and a search box for table and column names. Use the existing run dashboard pattern for the project list. | The catalog shows tables from several projects, search finds a column, and a project that fails to load shows a clear error. |
+| 4 | SQL editor views and charts | 3 to 5 days | Save a query result as a chart or table view, as Flowfile does with dashboards. Start with a saved result table; charts can follow. | A saved view reloads from its query, and a chart shows counts or totals. Tests and docs cover it. |
+
+Not planned for now: a canvas graph with branches (PyMorph stays a step list), a Python notebook, and publishing flows as HTTP endpoints. Revisit these after the items above.
+
+## Completed in 0.6.0
 
 ## Completed in 0.6.0
 
@@ -163,6 +192,8 @@ Follow-up 1 (refresh tutorial screenshots and clips), follow-up 3 (harden Google
 - Shared API connections in the app data folder, with secret references only.
 - `pymorph connections test PROJECT` on the command line.
 - Airtable read connector with personal access token.
+- MIT License (`LICENSE`, package metadata, build data, README).
+- Data catalog (`POST /api/catalog`, **Catalog** screen) and SQL editor (`POST /api/sql`, **SQL** screen) over the project step tables.
 - Version 0.6.0, changelog, README, tutorial, tutorial projects, and manual check guides.
 - New tests: `tests/test_airtable.py`, `tests/test_shared_api.py`, `tests/test_cli_connections.py`, and new cases in `tests/test_google_connectors.py`.
 - Tutorial screenshots and clips refreshed for 0.6.0: 11 walkthrough screenshots, 8 new connection screenshots, clips 01 to 05 re-recorded, new `06_api_connections.mp4`, and tutorial text updated.

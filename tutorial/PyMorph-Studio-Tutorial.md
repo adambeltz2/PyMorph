@@ -1,6 +1,6 @@
 # PyMorph Studio Tutorial: Connect and Prepare Data
 
-This guide walks through the **Regional Sales Report** example step by step and reviews every feature of PyMorph Studio. It covers connecting to data, preparing data for a report, and the newer tools: databases, JSON and XML, web APIs, Parquet, the command line, SQL queries, large-source previews, Parquet folders, pivot and unpivot, duplicate-safe appends, the column summary, undo and redo, `.env` secrets, project parameters, Check data, run history and schedules, incremental loads, split/merge, dates, Top N, CSV previews, copy/paste/drag, packaging, and the regression checks. Newer tools include Clean text, Regex extract, Date math, Fill empty values, Rank rows, Running total, autosave drafts, backups, preview diff, and the in-app Help panel.
+This guide walks through the **Regional Sales Report** example step by step and reviews every feature of PyMorph Studio. It covers connecting to data, preparing data for a report, and the newer tools: databases, JSON and XML, web APIs, Parquet, the command line, SQL queries, large-source previews, Parquet folders, pivot and unpivot, duplicate-safe appends, the column summary, undo and redo, `.env` secrets, project parameters, Check data, run history and schedules, incremental loads, split/merge, dates, Top N, CSV previews, copy/paste/drag, packaging, and the regression checks. Newer tools include Clean text, Regex extract, Date math, Fill empty values, Rank rows, Running total, autosave drafts, backups, preview diff, the in-app Help panel, the data catalog, and the SQL editor.
 
 **Hands-on tutorial projects:** `examples/tutorials/` holds eight saved projects that each highlight a different feature, with step-by-step instructions, expected results, and exercises. Open [Tutorial-Projects.md](Tutorial-Projects.md) for the full how-to guide, or see section 37 for the list.
 
@@ -759,7 +759,7 @@ Use **APIs** in the top bar to save REST, Google Sheets, Google BigQuery, and Ai
    - Do not put a user name or password in the **Base URL**. Use one of the sign-in settings instead.
 4. Add **Extra headers** if the API needs them. Each header has a name and a value. You can add, edit, and remove rows.
 5. Set **Timeout (seconds)** from 1 to 120. The default is 30. **Verify TLS certificates** is on by default; turn it off only for a local test server with a self-signed certificate.
-6. Click **Test connection**. PyMorph sends a GET request to the base URL. A green message shows the status and content type. If the base URL answers 404 or another 4xx status, the test still reports that the server was reached and reminds you to use a valid path in steps. A 401 or 403 error points to the sign-in details.
+6. Click **Test connection**. PyMorph sends a GET request to the base URL. A green message shows the status and content type. If the base URL answers 404 or another 4xx status, the test still reports that the server was reached and reminds you to use a valid path in steps. A 401 or 403 error points to the sign-in details. For a saved REST connection, **Sample request (optional)** lists GET **Load from API** steps that use the connection. Pick one and the button becomes **Test sample request**: PyMorph sends that step's GET request with the values in the form and shows the message, the columns, and the first rows below it. Nothing is written. Pick **None — test the base URL only** to test the base URL again.
 7. Click **Save connection**. The connection is saved in the project. Use **Use** in the list, or add a **Load from API** step and pick the connection there. To reuse the connection in other projects, click **Save to shared list**; see Shared API connections below.
 
 ### Configure the step
@@ -771,6 +771,7 @@ Use **APIs** in the top bar to save REST, Google Sheets, Google BigQuery, and Ai
 5. Choose **Response format**: **Auto-detect from response**, **JSON**, **XML**, or **CSV**. Auto-detect uses the Content-Type header and the first character of the response.
 6. For JSON or XML, set **Records path**. JSON uses a dot/index path such as `data.items`; XML uses a slash row path such as `orders/order`. For JSON, **Flatten nested JSON objects into dotted columns** is on by default. The parsing rules are the same as section 15.
 7. Check the preview. GET requests run in preview and Run. POST, PUT, PATCH, and DELETE requests do not run in preview: the step shows a warning and an empty table, and no request is sent to the server. Press **Run** to send the request.
+8. For a REST GET step, click **Test with sample read** to send the current settings and see the columns, the row count, and the first rows (up to 5 rows). A sample read sends one request: it keeps the first page parameters for page or offset pagination and stops after one response. Nothing is written. For other methods, the step says that sample read works with GET requests only.
 
 **Preview versus Run.** Preview can read with GET, but it never sends POST, PUT, PATCH, or DELETE requests. Only the **Run** button sends those requests. A preview after editing settings does not create, change, or delete data on the server. When a non-GET step is followed by another step, that next step shows an error in preview because the API step returned no columns; this is expected until you press **Run**.
 
@@ -1786,3 +1787,24 @@ A plugin step runs a Python function from a `.py` file inside the project folder
 - **Live database CI:** the `live-databases` job in `.github/workflows/ci.yml` runs the MySQL and SQL Server tests in `tests/test_live_services.py` against service containers. It fails if either test is skipped. See [section 41](#41-operations-schedules-alerts-services-docker-ci-portable-builds-and-checks).
 - **Release workflow and signing:** `.github/workflows/release.yml` builds Linux, Windows, and macOS bundles on a `v*` tag, signs them when the signing secrets are set, pushes the Docker image to GHCR, and creates a GitHub release. See [section 41](#41-operations-schedules-alerts-services-docker-ci-portable-builds-and-checks).
 - **Optional packages:** `python -m pip install ".[secrets]"` adds the OS key store, `".[cloud]"` adds S3 and SFTP, `".[mysql]"` and `".[sqlserver]"` add database drivers, and `".[dev]"` adds test tools.
+
+## 44. Data catalog and SQL editor
+
+### Preview data at every step
+
+1. Select a step on the workflow canvas or in the sidebar. The preview panel shows the rows of that step, and it updates after each change (live preview). Every step card shows its row and column counts.
+2. Click **Catalog** in the top bar to see every table the project makes in one place. Pick a table on the left to see its first rows, its columns and column summary (type, empty values, distinct values, minimum, and maximum), and its lineage: the steps that feed it, the steps that use it, and the file or table that Run writes.
+3. **Open step** selects that step in the workflow. **Refresh** reads the current project again. Steps that are turned off pass rows through and stay in the list with a note; steps with errors are listed above the tables with the step name and error text.
+
+### Query project tables in the SQL editor
+
+1. Click **SQL** in the top bar. The left side lists the tables from the current project with their row counts and columns. Click a table name to add it to the query.
+2. Each step output gets a SQL table name from its step name: lower-case letters, numbers, and single underscores, such as `summarize_by_region`. Repeated names get `_2`, `_3`, and so on. A step with no name uses its type name, such as `filter_rows`. The catalog shows the SQL table name for each table.
+3. The editor fills a starter query for the last table: `SELECT * FROM "summarize_by_region" LIMIT 100;`. Change it, then press **Run query** or Ctrl+Enter. The result shows the row count, the time, and up to 500 rows. A longer result says that the rows are cut off at the limit.
+4. The SQL editor only reads. It runs the current project in preview mode, so export steps, database writes, and API send steps do not run. The query cannot read files from disk. Use one SELECT statement (or `WITH ... SELECT`). Write statements, `COPY`, `ATTACH`, and `EXPORT` show an error.
+5. To put a query inside the workflow, use the **SQL query** step instead. That step runs over the previous step with the table name `input`.
+6. In the catalog, **Query in SQL editor** opens the editor with a query for the selected table.
+
+### License
+
+PyMorph Studio is open source under the MIT License. See `LICENSE` in the project folder.

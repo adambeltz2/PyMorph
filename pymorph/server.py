@@ -28,10 +28,12 @@ from .apis import (
     list_bigquery_datasets,
     list_bigquery_tables,
     list_google_sheet_tabs,
+    sample_request_config,
     test_api_connection,
 )
 from .backups import compare_backup, list_backups, restore_backup
 from .bundles import export_project_bundle, import_project_bundle
+from .catalog import build_catalog, run_catalog_sql
 from .dashboard import dashboard_summary
 from .databases import list_connection_tables, test_connection
 from .diff import diff_tables
@@ -704,6 +706,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._handle_bundle_import()
             elif route == "/api/workflow-docs":
                 self._handle_workflow_docs()
+            elif route == "/api/catalog":
+                self._handle_catalog()
+            elif route == "/api/sql":
+                self._handle_sql_editor()
             else:
                 self._send_error_json(404, "Unknown API route.")
         except HttpError as exc:
@@ -716,27 +722,12 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def _handle_run(self, execute_exports: bool) -> None:
         body = self._read_json()
-        project = body.get("project")
-        if not isinstance(project, dict):
-            raise HttpError(400, "The request must include a project object.")
-        raw_dir = body.get("project_dir")
-        if isinstance(raw_dir, str) and raw_dir.strip():
-            base_dir = _resolve_app_path(raw_dir)
-        else:
-            base_dir = str(APP_ROOT)
-        if not Path(base_dir).is_dir():
-            base_dir = str(APP_ROOT)
+        project, base_dir, project_path, params = self._project_context(body)
         try:
             preview_limit = int(body.get("preview_limit") or 250)
         except (TypeError, ValueError):
             preview_limit = 250
         preview_limit = max(1, min(preview_limit, 2000))
-        raw_project_path = body.get("project_path")
-        project_path = ""
-        if isinstance(raw_project_path, str) and raw_project_path.strip():
-            project_path = _resolve_app_path(raw_project_path)
-        raw_params = body.get("params")
-        params = raw_params if isinstance(raw_params, dict) else None
         history_params: dict[str, str] = {}
         if params:
             history_params = {
@@ -1011,6 +1002,59 @@ class StudioHandler(BaseHTTPRequestHandler):
         )
         self._send_json(200, {"path": _display_app_path(str(target))})
 
+    def _project_context(self, body: dict[str, Any]) -> tuple[dict[str, Any], str, str, dict[str, Any] | None]:
+        """Read the project, base folder, saved path, and parameters from a body."""
+        project = body.get("project")
+        if not isinstance(project, dict):
+            raise HttpError(400, "The request must include a project object.")
+        raw_dir = body.get("project_dir")
+        if isinstance(raw_dir, str) and raw_dir.strip():
+            base_dir = _resolve_app_path(raw_dir)
+        else:
+            base_dir = str(APP_ROOT)
+        if not Path(base_dir).is_dir():
+            base_dir = str(APP_ROOT)
+        raw_project_path = body.get("project_path")
+        project_path = ""
+        if isinstance(raw_project_path, str) and raw_project_path.strip():
+            project_path = _resolve_app_path(raw_project_path)
+        raw_params = body.get("params")
+        params = raw_params if isinstance(raw_params, dict) else None
+        return project, base_dir, project_path, params
+
+    def _handle_catalog(self) -> None:
+        body = self._read_json()
+        project, base_dir, project_path, params = self._project_context(body)
+        try:
+            preview_rows = int(body.get("preview_rows") or 10)
+        except (TypeError, ValueError):
+            preview_rows = 10
+        payload = build_catalog(
+            project,
+            base_dir,
+            params=params,
+            project_path=project_path or None,
+            preview_rows=preview_rows,
+        )
+        self._send_json(200, payload)
+
+    def _handle_sql_editor(self) -> None:
+        body = self._read_json()
+        project, base_dir, project_path, params = self._project_context(body)
+        try:
+            max_rows = int(body.get("max_rows") or 500)
+        except (TypeError, ValueError):
+            max_rows = 500
+        payload = run_catalog_sql(
+            project,
+            base_dir,
+            body.get("sql", ""),
+            params=params,
+            project_path=project_path or None,
+            max_rows=max_rows,
+        )
+        self._send_json(200, payload)
+
     def _db_request(self) -> tuple[dict[str, Any], str]:
         body = self._read_json()
         connection = body.get("connection")
@@ -1048,11 +1092,14 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def _handle_api_sample(self) -> None:
         body, connection, base_dir = self._api_body()
-        if api_provider(connection) == "rest":
-            raise HttpError(400, "Sample read works with Google and Airtable connections.")
         config = body.get("config")
         if not isinstance(config, dict):
             config = {}
+        if api_provider(connection) == "rest":
+            method = str(config.get("method") or "GET").strip().upper()
+            if method != "GET":
+                raise HttpError(400, "Sample read works with GET requests only. Press Run to send this request.")
+            config = sample_request_config(config)
         warnings: list[str] = []
         table = fetch_api_table(connection, config, base_dir, warnings)
         self._send_json(

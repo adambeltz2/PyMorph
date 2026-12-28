@@ -30,6 +30,7 @@ datas = [
     (str(ROOT / "examples"), "examples"),
     (str(ROOT / "tutorial"), "tutorial"),
     (str(ROOT / "CHANGELOG.md"), "."),
+    (str(ROOT / "LICENSE"), "."),
 ]
 binaries = []
 hiddenimports = [

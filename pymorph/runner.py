@@ -129,6 +129,7 @@ def run_project(
     params: Any = None,
     project_path: str | None = None,
     progress: Any = None,
+    collect_outputs: dict[str, Table] | None = None,
 ) -> dict[str, Any]:
     """Run all steps in order.
 
@@ -136,7 +137,9 @@ def run_project(
     Preview runs still calculate every step so that the user sees live results.
     ``params`` fills project parameters for this run. ``project_path`` gives the
     run a stable identity for incremental load state. ``progress`` is an optional
-    callable that receives start and done events for each step.
+    callable that receives start and done events for each step. When
+    ``collect_outputs`` is a dict, it receives the full output table for each
+    step that ran (by step id), for callers such as the SQL editor.
     """
     if not isinstance(project, dict):
         raise ProjectError("The project must be an object.")
@@ -200,6 +203,8 @@ def run_project(
             prev_table = outputs.get(steps[index - 1]["id"]) if index > 0 else None
             table = prev_table if isinstance(prev_table, Table) else Table([], [])
             outputs[step_id] = table
+            if collect_outputs is not None:
+                collect_outputs[step_id] = table
             result = {
                 "id": step_id,
                 "index": index,
@@ -275,6 +280,8 @@ def run_project(
         assert outcome is not None
         table = outcome.table
         outputs[step_id] = table
+        if collect_outputs is not None:
+            collect_outputs[step_id] = table
         export_display = display_path(outcome.exported_path, base_dir) if outcome.exported_path else None
         warnings = list(outcome.warnings)
         result = {

@@ -6,6 +6,10 @@ build-backend = "setuptools.build_meta"
 name = "pymorph-studio"
 version = "0.6.0"
 description = "PyMorph Studio - a local visual data workspace with a Python engine"
+license = {text = "MIT"}
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+]
 requires-python = ">=3.10"
 dependencies = [
     "openpyxl>=3.1",
@@ -44,4 +48,4 @@ packages = ["pymorph"]
 "share/pymorph/examples/tutorials/plugins" = ["examples/tutorials/plugins/*.py"]
 "share/pymorph/tutorial" = ["tutorial/*.md"]
 "share/pymorph/tutorial/clips" = ["tutorial/clips/*.mp4"]
-"share/pymorph" = ["CHANGELOG.md"]
+"share/pymorph" = ["CHANGELOG.md", "LICENSE"]

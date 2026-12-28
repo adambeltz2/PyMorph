@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
 import unittest
 import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from tests.support import AppServer
@@ -791,6 +793,103 @@ class BrowserFollowupUITests(unittest.TestCase):
         self.assertEqual(steps["Load from Warehouse"]["config"]["sql"], "SELECT 1 AS one")
         self.assertEqual(steps["Load from Warehouse"]["config"]["max_rows"], 250)
 
+    def test_rest_connection_sample_request_and_step_sample_read_ui(self):
+        page = self.page
+
+        class OrdersHandler(BaseHTTPRequestHandler):
+            def log_message(self, *args):  # noqa: D102 - silence test server output
+                pass
+
+            def do_GET(self):  # noqa: N802
+                if self.path.split("?", 1)[0] == "/orders":
+                    body = json.dumps(
+                        {"data": {"items": [{"id": 1, "name": "Ann"}, {"id": 2, "name": "Bob"}]}}
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        orders = ThreadingHTTPServer(("127.0.0.1", 0), OrdersHandler)
+        thread = threading.Thread(target=orders.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base_url = f"http://127.0.0.1:{orders.server_port}"
+            project_path = "projects/ui_rest_sample.pymorph"
+            page.evaluate(
+                """async (baseUrl) => {
+                    const project = {
+                        version: 1, name: 'REST Sample Test', description: '', params: [], connections: [],
+                        api_connections: [{ id: 'api_local', name: 'Orders API', provider: 'rest', base_url: baseUrl, auth_type: 'none' }],
+                        steps: [{
+                            id: 'orders', type: 'api', name: 'Load orders',
+                            config: { connection: 'api_local', method: 'GET', path: '/orders', record_path: 'data.items', flatten: true }
+                        }],
+                        groups: [], notes: []
+                    };
+                    await postJson('/api/project/save', { project, path: 'projects/ui_rest_sample.pymorph' });
+                }""",
+                base_url,
+            )
+            self.open_via_api(project_path)
+
+            # The saved REST connection editor lists GET Load from API steps as sample requests.
+            page.click("#apisBtn")
+            page.wait_for_selector("#modalRoot .conn-row [data-action='api-edit']")
+            page.locator("#modalRoot .conn-row", has_text="Orders API").locator("[data-action='api-edit']").click()
+            page.wait_for_selector("#apiSampleStep")
+            sample_options = page.eval_on_selector_all("#apiSampleStep option", "els => els.map((el) => el.textContent)")
+            self.assertTrue(any("Load orders" in text and "GET /orders" in text for text in sample_options), sample_options)
+            page.select_option("#apiSampleStep", "orders")
+            self.wait_text("#apiTestBtn", "Test sample request")
+            page.click("#apiTestBtn")
+            self.wait_text("#modalRoot .conn-test.ok", "Sample request “Load orders”: Sample read OK: 2 rows x 2 columns.")
+            self.wait_text("#modalRoot .conn-form", "Columns: id, name.")
+            page.wait_for_selector("#modalRoot .diff-table tbody tr")
+            self.assertEqual(
+                page.eval_on_selector_all("#modalRoot .diff-table th", "els => els.map((el) => el.textContent)"),
+                ["id", "name"],
+            )
+            table_text = page.inner_text("#modalRoot .diff-table")
+            self.assertIn("Ann", table_text)
+            self.assertIn("Bob", table_text)
+
+            # With no sample request, Test connection still sends a GET to the base URL only.
+            page.select_option("#apiSampleStep", "")
+            self.wait_text("#apiTestBtn", "Test connection")
+            page.click("#apiTestBtn")
+            self.wait_text("#modalRoot .conn-test.ok", "Reached the API server at")
+            self.assertIsNone(page.query_selector("#modalRoot .diff-table"))
+            self.close_modal()
+
+            # The REST Load from API step shows sample rows in the editor.
+            self.select_step("Load orders")
+            page.wait_for_selector("#apiSampleBtn")
+            self.assertIsNone(page.query_selector("#inspectorScroll #apiSampleStep"))
+            page.click("#apiSampleBtn")
+            self.wait_text("#inspectorScroll .conn-test.ok", "Sample read OK: 2 rows x 2 columns.")
+            self.wait_text("#inspectorScroll .conn-test.ok", "Columns: id, name.")
+            page.wait_for_selector("#inspectorScroll .diff-table tbody tr")
+            self.assertEqual(
+                page.eval_on_selector_all("#inspectorScroll .diff-table th", "els => els.map((el) => el.textContent)"),
+                ["id", "name"],
+            )
+            self.assertIn("Bob", page.inner_text("#inspectorScroll .diff-table"))
+
+            # A non-GET step explains that sample read is GET only.
+            page.select_option("#apiMethod", "POST")
+            self.wait_text("#inspectorScroll", "Sample read works with GET requests only.")
+            self.assertIsNone(page.query_selector("#apiSampleBtn"))
+        finally:
+            orders.shutdown()
+            orders.server_close()
+            thread.join(timeout=5)
+
     def test_airtable_shared_connections_and_google_send_ui(self):
         page = self.page
         projects_dir = self.home / "projects"
@@ -1003,6 +1102,118 @@ class BrowserFollowupUITests(unittest.TestCase):
                 if (item) await postJson('/api/apis/shared/delete', { id: item.id });
             }"""
         )
+
+    def test_catalog_and_sql_editor_ui(self):
+        page = self.page
+
+        # Step cards show row and column counts next to the live preview.
+        card_text = page.locator(".flow-card").nth(5).inner_text()
+        self.assertIn("rows", card_text)
+
+        # Open the data catalog from the top bar.
+        with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST") as cat_info:
+            page.click("#catalogBtn")
+        self.assertEqual(cat_info.value.status, 200)
+        page.wait_for_selector("#modalRoot .catalog-modal")
+        page.wait_for_selector("#modalRoot .catalog-item")
+        self.assertEqual(page.locator("#modalRoot .catalog-item").count(), 8)
+        # The last table is selected by default: Export summary.csv.
+        page.wait_for_function("() => document.querySelector('#modalRoot .catalog-detail h4')?.textContent?.includes('Export summary.csv')")
+        self.assertIn("export_summary_csv", page.inner_text("#modalRoot .catalog-sqlname"))
+        self.assertGreaterEqual(page.locator("#modalRoot .catalog-main .catalog-section .diff-table tbody tr").count(), 1)
+
+        # Pick another table: preview rows, column summary, and lineage show.
+        page.locator("#modalRoot .catalog-item", has_text="Summarize by region").click()
+        page.wait_for_function("() => document.querySelector('#modalRoot .catalog-detail h4')?.textContent?.includes('Summarize by region')")
+        self.assertIn("summarize_by_region", page.inner_text("#modalRoot .catalog-sqlname"))
+        detail_text = page.inner_text("#modalRoot .catalog-main")
+        self.assertIn("Calculate revenue", detail_text)
+        self.assertIn("Sort by revenue", detail_text)
+        self.assertIn("West", detail_text)
+        self.assertEqual(page.get_attribute("#modalRoot .modal", "role"), "dialog")
+        self.assertEqual(page.get_attribute("#modalRoot .modal", "aria-modal"), "true")
+        self.assertTrue(page.evaluate("() => document.querySelector('#modalRoot .modal').contains(document.activeElement)"))
+
+        # Query in SQL editor opens the editor with that table prefilled.
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST") as sql_info:
+            page.locator("#catalogQueryBtn").click()
+        self.assertEqual(sql_info.value.status, 200)
+        page.wait_for_selector("#modalRoot .sql-modal")
+        page.wait_for_selector("#modalRoot [data-sql-table]")
+        self.assertEqual(page.locator("#modalRoot [data-sql-table]").count(), 8)
+        page.wait_for_function("() => document.querySelector('#sqlEditorInput')?.value.includes('summarize_by_region')")
+        self.assertEqual(page.input_value("#sqlEditorInput").strip(), 'SELECT * FROM "summarize_by_region" LIMIT 100;')
+        self.assertIn("DuckDB", page.inner_text("#modalRoot .sql-modal .modal-head"))
+
+        # Run a query and check the rows.
+        page.fill("#sqlEditorInput", 'SELECT region, revenue FROM "sort_by_revenue" ORDER BY revenue DESC LIMIT 2;')
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST") as run_info:
+            page.click("#sqlRunBtn")
+        self.assertEqual(run_info.value.status, 200)
+        page.wait_for_selector("#sqlResult .diff-table tbody tr")
+        self.assertEqual(page.locator("#sqlResult .diff-table tbody tr").count(), 2)
+        result_text = page.inner_text("#sqlResult")
+        self.assertIn("2 rows returned", result_text)
+        self.assertIn("West", result_text)
+        cells = page.locator("#sqlResult .diff-table tbody tr").first.locator("td").all_inner_texts()
+        self.assertEqual(cells, ["1", "West", "2951"])
+
+        # Write statements are blocked with a clear message.
+        page.fill("#sqlEditorInput", 'DELETE FROM "sort_by_revenue";')
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST") as block_info:
+            page.click("#sqlRunBtn")
+        self.assertEqual(block_info.value.status, 400)
+        page.wait_for_function("() => document.querySelector('#sqlResult')?.innerText.includes('only reads data')")
+        self.assertEqual(page.locator("#sqlResult .diff-table").count(), 0)
+
+        # Click a table button to add the name to the query.
+        page.fill("#sqlEditorInput", "SELECT * FROM ")
+        page.locator("#modalRoot [data-sql-table]", has_text="load_regions_csv").click()
+        self.assertEqual(page.input_value("#sqlEditorInput"), 'SELECT * FROM "load_regions_csv"')
+
+        # Escape closes the SQL editor.
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+        # Open the SQL editor from the top bar: the starter query uses the last table.
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+            page.click("#sqlBtn")
+        page.wait_for_selector("#modalRoot .sql-modal")
+        page.wait_for_selector("#modalRoot [data-sql-table]")
+        page.wait_for_function("() => document.querySelector('#sqlEditorInput')?.value.includes('export_summary_csv')")
+        self.assertEqual(page.input_value("#sqlEditorInput").strip(), 'SELECT * FROM "export_summary_csv" LIMIT 100;')
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+        # Open step from the catalog selects the step.
+        page.click("#catalogBtn")
+        page.wait_for_selector("#modalRoot .catalog-item")
+        page.locator("#modalRoot .catalog-item", has_text="Summarize by region").click()
+        page.click("#catalogGoStepBtn")
+        page.wait_for_function("() => state.selectedId === 'step_summary'")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+        # A step with an error shows its name and message above the catalog tables.
+        page.evaluate(
+            """async () => {
+                const step = state.project.steps.find((item) => item.id === 'step_filter_paid');
+                step.config.conditions[0].column = 'missing_column';
+                markDirty();
+                await executeRun(false);
+            }"""
+        )
+        page.wait_for_function("() => state.resultMap['step_filter_paid']?.status === 'error'")
+        with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+            page.click("#catalogBtn")
+        page.wait_for_selector("#modalRoot .catalog-modal .callout")
+        page.wait_for_selector("#modalRoot .catalog-item")
+        callout_text = page.inner_text("#modalRoot .catalog-modal .callout")
+        self.assertIn("steps have errors", callout_text)
+        self.assertIn("Keep paid orders", callout_text)
+        self.assertIn("missing_column", callout_text)
+        self.assertEqual(page.locator("#modalRoot .catalog-item").count(), 3)
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
 
     def test_accessibility_modal_focus_contrast_and_css(self):
         page = self.page

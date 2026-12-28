@@ -44,6 +44,33 @@ def _sql_value(value: Any, sql_type: str) -> Any:
     return cell_text(value)
 
 
+def register_duckdb_table(db: Any, name: str, table: Table) -> None:
+    """Load one table into an open DuckDB connection under the given name.
+
+    The SQL query step and the SQL editor share this loader. Callers catch
+    ``duckdb.Error`` and add a message for their own screen.
+    """
+    if not table.columns:
+        raise StepError("The table has no columns to query.")
+    specs: list[tuple[str, str, list[Any]]] = []
+    for index, raw_name in enumerate(table.columns):
+        column = str(raw_name)
+        if column == "":
+            raise StepError(f"Column {index + 1} has no name. Rename it before you run SQL.")
+        raw_values = [row[index] for row in table.rows]
+        sql_type = _sql_type(raw_values)
+        specs.append((column, sql_type, [_sql_value(value, sql_type) for value in raw_values]))
+    definitions = ", ".join(f"{_quote(column)} {sql_type}" for column, sql_type, _values in specs)
+    db.execute(f"CREATE TABLE {_quote(name)} ({definitions})")
+    if table.rows:
+        placeholders = ", ".join("?" for _ in specs)
+        rows = [
+            tuple(spec[2][row_index] for spec in specs)
+            for row_index in range(len(table.rows))
+        ]
+        db.executemany(f"INSERT INTO {_quote(name)} VALUES ({placeholders})", rows)
+
+
 def run_sql_step(table: Table, config: dict[str, Any]) -> Table:
     """Run one SELECT over the previous table and return the result."""
     query = str(config.get("query") or "").strip()
@@ -61,24 +88,8 @@ def run_sql_step(table: Table, config: dict[str, Any]) -> Table:
             db.execute("SET enable_external_access = false")
         except duckdb.Error:
             pass
-        specs: list[tuple[str, str, list[Any]]] = []
-        for index, raw_name in enumerate(table.columns):
-            name = str(raw_name)
-            if name == "":
-                raise StepError(f"Column {index + 1} has no name. Rename it before the SQL step.")
-            raw_values = [row[index] for row in table.rows]
-            sql_type = _sql_type(raw_values)
-            specs.append((name, sql_type, [_sql_value(value, sql_type) for value in raw_values]))
-        definitions = ", ".join(f"{_quote(name)} {sql_type}" for name, sql_type, _values in specs)
         try:
-            db.execute(f"CREATE TABLE input ({definitions})")
-            if table.rows:
-                placeholders = ", ".join("?" for _ in specs)
-                rows = [
-                    tuple(spec[2][row_index] for spec in specs)
-                    for row_index in range(len(table.rows))
-                ]
-                db.executemany(f"INSERT INTO input VALUES ({placeholders})", rows)
+            register_duckdb_table(db, "input", table)
         except duckdb.Error as exc:
             raise StepError(f"Could not prepare the previous step for SQL: {exc}") from None
         _ensure_duckdb_select(duckdb, query)

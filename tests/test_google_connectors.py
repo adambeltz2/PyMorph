@@ -1313,9 +1313,9 @@ class GoogleConnectorTests(unittest.TestCase):
             self.assertNotIn("test-access-token", json.dumps(payload))
 
             rest = {"name": "REST", "base_url": self.base, "auth_type": "none"}
-            status, error = post("/api/apis/sample", {"connection": rest, "config": {}})
+            status, error = post("/api/apis/sample", {"connection": rest, "config": {"method": "POST", "path": "/"}})
             self.assertEqual(status, 400)
-            self.assertIn("Google and Airtable", error["error"])
+            self.assertIn("GET requests only", error["error"])
             status, error = post("/api/apis/picker", {"connection": rest, "what": "sheets", "spreadsheet_id": "x"})
             self.assertEqual(status, 400)
             self.assertIn("Google Sheets connection", error["error"])

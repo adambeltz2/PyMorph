@@ -996,3 +996,66 @@ body.high-contrast .sidebar :focus-visible { outline-color: #fff; }
   .preview-tools { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
   .preview-tools .search-box { width: 190px; }
 }
+
+/* ---------------------------------------------------------------- Data catalog and SQL editor */
+.modal.modal-xl { width: min(1040px, 100%); height: min(700px, 88vh); }
+.catalog-modal .modal-body, .sql-modal .modal-body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding-bottom: 12px; }
+.catalog-summary { flex: none; margin-bottom: 8px; color: #667085; font-size: 11.5px; }
+.catalog-error-line { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+.catalog-layout, .sql-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; }
+.catalog-side, .sql-side { min-height: 0; display: flex; flex-direction: column; padding-right: 12px; border-right: 1px solid var(--line-soft); }
+.catalog-list, .sql-tables { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 2px; }
+.data-pane-label { flex: none; margin-bottom: 6px; color: #98a2b3; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; }
+.data-pane-label .count-badge { margin-left: 4px; letter-spacing: 0; }
+.catalog-item { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 9px; text-align: left; background: #fff; border: 1px solid transparent; border-radius: 9px; cursor: pointer; }
+.catalog-item:hover { background: #f8f9fc; }
+.catalog-item.is-selected { background: var(--accent-soft); border-color: #c7d2fe; }
+.catalog-item-name { color: #182230; font-size: 12.5px; font-weight: 650; overflow-wrap: anywhere; }
+.catalog-item-sql { color: #667085; font-family: var(--mono); font-size: 10.5px; overflow-wrap: anywhere; }
+.catalog-item-meta { color: #98a2b3; font-size: 10.5px; }
+.catalog-main { min-height: 0; overflow-y: auto; padding-right: 4px; }
+.catalog-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.catalog-detail-title h4 { color: #182230; font-size: 15px; font-weight: 700; line-height: 1.3; }
+.catalog-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.catalog-badge { display: inline-flex; align-items: center; padding: 2px 7px; color: #475467; background: #f2f4f7; border-radius: 6px; font-size: 10.5px; font-weight: 650; }
+.catalog-badge.warn { color: #8a4b12; background: #fff4e5; }
+.catalog-detail-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.catalog-sqlname { margin: 8px 0 10px; color: #667085; font-size: 11.5px; }
+.catalog-sqlname code { padding: 1px 5px; color: #3f478a; background: #f2f4ff; border-radius: 5px; font-family: var(--mono); font-size: 11px; }
+.catalog-section { margin-top: 12px; }
+.catalog-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 5px; color: #344054; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.catalog-section-head .field-hint { margin: 0; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.catalog-section .diff-table-wrap { max-height: 190px; overflow: auto; }
+.catalog-lineage { display: flex; flex-direction: column; gap: 6px; }
+.catalog-lineage-row { display: flex; align-items: flex-start; gap: 8px; font-size: 11.5px; }
+.catalog-lineage-label { flex: none; width: 58px; padding-top: 3px; color: #98a2b3; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.catalog-lineage-items { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.catalog-pill { display: inline-flex; padding: 2px 7px; color: #344054; background: #f2f4f7; border: 1px solid #eaecf0; border-radius: 999px; font-size: 11px; }
+.catalog-pill.output { color: #05603a; background: var(--green-bg); border-color: #d1fadf; }
+.catalog-item:focus-visible, .sql-table-btn:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 1px; }
+.sql-side-hint { margin: 0 0 6px; }
+.sql-table-btn { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 7px 8px; text-align: left; background: #fff; border: 1px solid var(--line-soft); border-radius: 8px; cursor: pointer; }
+.sql-table-btn:hover { background: #fafaff; border-color: #b9baf5; }
+.sql-table-name { color: #1e1b4b; font-family: var(--mono); font-size: 11.5px; font-weight: 650; overflow-wrap: anywhere; }
+.sql-table-label { color: #667085; font-size: 10.5px; overflow-wrap: anywhere; }
+.sql-table-meta { color: #98a2b3; font-size: 10.5px; }
+.sql-table-cols { max-width: 100%; overflow: hidden; color: #98a2b3; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.sql-main { min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.sql-editor-input { flex: none; min-height: 118px; resize: vertical; font-family: var(--mono); font-size: 12px; line-height: 1.55; tab-size: 2; }
+.sql-toolbar { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sql-toolbar .field-hint { margin: 0; }
+.sql-result { flex: 1; min-height: 0; overflow-y: auto; padding-top: 4px; }
+.sql-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; color: #475467; font-size: 11.5px; font-weight: 600; }
+.sql-result .diff-table-wrap { max-height: 240px; overflow: auto; }
+.state-pane.compact { padding: 26px 14px; }
+.state-pane.compact h3 { font-size: 14px; }
+.state-pane.compact p { font-size: 12px; }
+body.high-contrast .catalog-item, body.high-contrast .sql-table-btn, body.high-contrast .sql-editor-input { border: 2px solid #000; background: #fff; }
+@media (max-width: 760px) {
+  .modal.modal-xl { height: min(88vh, 760px); }
+  .catalog-modal .modal-body, .sql-modal .modal-body { display: block; overflow-y: auto; }
+  .catalog-layout, .sql-layout { display: flex; flex-direction: column; gap: 10px; }
+  .catalog-side, .sql-side { flex: none; max-height: 150px; padding-right: 0; padding-bottom: 8px; border-right: none; border-bottom: 1px solid var(--line-soft); }
+  .catalog-main, .sql-result { overflow: visible; }
+  .sql-result { flex: none; }
+}

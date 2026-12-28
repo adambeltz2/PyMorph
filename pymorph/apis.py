@@ -510,6 +510,32 @@ def pagination_settings(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def sample_request_config(config: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of a REST step config that sends one sample request.
+
+    The first page parameters are kept (page number or offset 0, and page size),
+    and the sample read stops after the first response.
+    """
+    paging = pagination_settings(config)
+    mode = paging["pagination"]
+    sample = dict(config)
+    if mode == "page":
+        extra = [
+            (paging["page_param"], str(paging["page_start"])),
+            (paging["page_size_param"], str(paging["page_size"])),
+        ]
+        sample = _paged_config(config, extra)
+    elif mode == "offset":
+        extra = [
+            (paging["offset_param"], "0"),
+            (paging["page_size_param"], str(paging["page_size"])),
+        ]
+        sample = _paged_config(config, extra)
+    sample["pagination"] = "none"
+    sample["resume"] = False
+    return sample
+
+
 def resume_signature(connection: Any, config: dict[str, Any], base_dir: str | None = None) -> str:
     """Return a stable signature for pagination resume state.
 

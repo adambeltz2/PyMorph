@@ -224,6 +224,8 @@ let historyUI = null;
 let dashboardUI = null;
 let helpUI = null;
 let helpCache = null;
+let sqlUI = null;
+let catalogUI = null;
 
 /* ---------------------------------------------------------------- Utilities */
 
@@ -1819,7 +1821,7 @@ function syncApiParamsFromForm(step) {
 
 function apiStepHelperFor(stepId) {
   if (!apiStepHelper || apiStepHelper.stepId !== stepId) {
-    apiStepHelper = { stepId, sample: null, tabs: [], datasets: [], tables: [], loading: '', error: '' };
+    apiStepHelper = { stepId, sample: null, columns: null, rows: null, tabs: [], datasets: [], tables: [], loading: '', error: '' };
   }
   return apiStepHelper;
 }
@@ -1829,11 +1831,20 @@ function apiChipsHtml(items, attr, selected) {
   return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${items.map((item) => `<button type="button" class="btn btn-secondary btn-sm" ${attr}="${esc(item)}" ${selected === item ? 'aria-pressed="true"' : ''}>${esc(item)}</button>`).join('')}</div>`;
 }
 
+function apiSampleRowsHtml(columns, rows) {
+  const cols = Array.isArray(columns) ? columns : [];
+  if (!cols.length || !Array.isArray(rows) || !rows.length) return '';
+  const head = cols.map((c) => `<th>${esc(c)}</th>`).join('');
+  const body = rows.map((row) => `<tr>${cols.map((_, i) => `<td>${esc(formatDiffValue(Array.isArray(row) ? row[i] : ''))}</td>`).join('')}</tr>`).join('');
+  return `<div class="diff-table-wrap" style="margin-top:8px"><table class="diff-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 function apiSampleHtml(step) {
   const helper = apiStepHelper && apiStepHelper.stepId === step.id ? apiStepHelper : null;
   const loading = helper && helper.loading === 'sample';
-  let html = `<div class="form-block"><button type="button" class="btn btn-secondary btn-block" id="apiSampleBtn" ${loading ? 'disabled' : ''}>${loading ? '<span class="mini-spinner"></span> Reading sample…' : `${icon('check', 15)} Test with sample read`}</button><p class="field-hint">Reads the step settings now and shows the column names. Up to 5 rows are shown; nothing is written.</p>`;
+  let html = `<div class="form-block"><button type="button" class="btn btn-secondary btn-block" id="apiSampleBtn" ${loading ? 'disabled' : ''}>${loading ? '<span class="mini-spinner"></span> Reading sample…' : `${icon('check', 15)} Test with sample read`}</button><p class="field-hint">Reads the step settings now and shows the column names and the first rows. Up to 5 rows are shown; nothing is written.</p>`;
   if (helper && helper.sample) html += `<div class="conn-test show ok" style="margin-top:8px">${icon('check', 15)}<span>${esc(helper.sample)}</span></div>`;
+  if (helper && helper.columns && helper.rows && helper.rows.length) html += apiSampleRowsHtml(helper.columns, helper.rows);
   if (helper && helper.error) html += `<div class="conn-test show error" style="margin-top:8px">${icon('alert', 15)}<span>${esc(helper.error)}</span></div>`;
   html += '</div>';
   return html;
@@ -1853,7 +1864,10 @@ async function runApiStepHelper(step, kind) {
       const result = await postJson('/api/apis/sample', { ...common, config });
       const current = apiStepHelperFor(step.id);
       const cols = Array.isArray(result.columns) ? result.columns : [];
+      const rows = Array.isArray(result.rows) ? result.rows : [];
       const notes = Array.isArray(result.warnings) ? result.warnings : [];
+      current.columns = cols;
+      current.rows = rows;
       current.sample = `${result.message || 'Sample read OK.'}${cols.length ? ` Columns: ${cols.join(', ')}.` : ''}${notes.length ? ` ${notes.join(' ')}` : ''}`;
     } else if (kind === 'tabs') {
       const result = await postJson('/api/apis/picker', { ...common, what: 'sheets', spreadsheet_id: config.spreadsheet_id || '' });
@@ -2006,6 +2020,11 @@ STEP_RENDERERS.api = {
     }
     if (format === 'auto' || format === 'json') {
       html += `<div class="form-block"><label class="check-line"><input type="checkbox" id="apiFlatten" class="chk" ${config.flatten !== false ? 'checked' : ''}><span>Flatten nested JSON objects into dotted columns</span></label><p class="field-hint">Lists stay as compact JSON text. For XML, nested elements and <code>@attribute</code> columns are always flattened.</p></div>`;
+    }
+    if (method === 'GET') {
+      html += apiSampleHtml(step);
+    } else {
+      html += `<div class="form-block"><p class="field-hint">Sample read works with GET requests only. Press Run to send ${esc(method)} requests.</p></div>`;
     }
     return html;
   },
@@ -5268,6 +5287,8 @@ function cancelModal() {
   if (current.type === 'history') historyUI = null;
   if (current.type === 'dashboard') dashboardUI = null;
   if (current.type === 'secrets') secretsUI = null;
+  if (current.type === 'sql-editor') sqlUI = null;
+  if (current.type === 'catalog') catalogUI = null;
   hideModal();
   if (current.resolve) current.resolve(null);
 }
@@ -5666,6 +5687,389 @@ async function openDashboardModal() {
   dashboardUI = { projects: [], counts: {}, scheduler: {}, loading: true, error: '' };
   renderDashboardModal();
   await refreshDashboardModal();
+}
+
+/* ---------------------------------------------------------------- Data catalog and SQL editor */
+
+function projectRequestBase() {
+  const payload = { project: state.project, project_dir: state.projectDir || null, project_path: state.path || null };
+  if (state.runParams && typeof state.runParams === 'object') payload.params = state.runParams;
+  return payload;
+}
+
+function sqlQuoteName(name) {
+  return '"' + String(name || '').replace(/"/g, '""') + '"';
+}
+
+function sampleTableHtml(columns, rows, { rowNumbers = false } = {}) {
+  const cols = Array.isArray(columns) ? columns : [];
+  const data = Array.isArray(rows) ? rows : [];
+  if (!cols.length) return '<p class="field-hint">No columns to show.</p>';
+  const pad = rowNumbers ? 1 : 0;
+  const head = `<thead><tr>${rowNumbers ? '<th class="row-num">#</th>' : ''}${cols.map((column) => `<th>${esc(column)}</th>`).join('')}</tr></thead>`;
+  let body;
+  if (!data.length) {
+    body = `<tbody><tr><td class="diff-empty" colspan="${cols.length + pad}">No rows to show.</td></tr></tbody>`;
+  } else {
+    body = `<tbody>${data.map((row, rowIndex) => `<tr>${rowNumbers ? `<td class="row-num">${rowIndex + 1}</td>` : ''}${(Array.isArray(row) ? row : []).map((value) => {
+      const cell = cellDisplay(value);
+      return `<td class="${cell.numeric ? 'num' : ''}" title="${esc(cell.text)}">${cell.html}</td>`;
+    }).join('')}</tr>`).join('')}</tbody>`;
+  }
+  return `<div class="diff-table-wrap"><table class="diff-table sample-table">${head}${body}</table></div>`;
+}
+
+function catalogNamesMap(entries) {
+  const names = {};
+  const steps = state.project && Array.isArray(state.project.steps) ? state.project.steps : [];
+  steps.forEach((step) => { names[step.id] = step.name || metaFor(step.type).label; });
+  (entries || []).forEach((entry) => { names[entry.step_id] = entry.name; });
+  return names;
+}
+
+function catalogStatsHtml(entry) {
+  const stats = Array.isArray(entry.column_stats) ? entry.column_stats : [];
+  if (stats.length) {
+    const rows = stats.map((item) => `<tr><td>${esc(item.name)}</td><td>${esc(item.type || '')}</td><td class="num">${formatInt(item.empty || 0)}</td><td class="num">${formatInt(item.distinct || 0)}</td><td>${esc(item.min == null ? '' : String(item.min))}</td><td>${esc(item.max == null ? '' : String(item.max))}</td></tr>`).join('');
+    return `<div class="diff-table-wrap"><table class="diff-table"><thead><tr><th>Column</th><th>Type</th><th class="num">Empty</th><th class="num">Distinct</th><th>Minimum</th><th>Maximum</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+  const columns = Array.isArray(entry.columns) ? entry.columns : [];
+  if (!columns.length) return '<p class="field-hint">This table has no columns.</p>';
+  return `<p class="field-hint">${esc(columns.join(', '))}</p>`;
+}
+
+function catalogExportText(entry) {
+  const exp = entry.export;
+  if (!exp) return '';
+  let target = exp.path || '';
+  if (exp.kind === 'api') target = exp.target || 'an API';
+  else if (exp.kind === 'database') target = `table ${exp.target || ''}`;
+  return `${exp.written ? 'Wrote' : 'Writes on Run'} ${esc(target)}`;
+}
+
+function catalogDetailHtml(entry, allEntries) {
+  const names = catalogNamesMap(allEntries);
+  const namePills = (ids) => {
+    const list = Array.isArray(ids) ? ids : [];
+    if (!list.length) return '<span class="field-hint">None</span>';
+    return list.map((id) => `<span class="catalog-pill">${esc(names[id] || id)}</span>`).join('');
+  };
+  const rows = Array.isArray(entry.rows) ? entry.rows : [];
+  const previewNote = entry.row_count > rows.length
+    ? `First ${formatInt(rows.length)} of ${plural(entry.row_count, 'row', 'rows')}`
+    : `All ${plural(entry.row_count, 'row', 'rows')}`;
+  const exportText = catalogExportText(entry);
+  return `<div class="catalog-detail">
+    <div class="catalog-detail-head">
+      <div class="catalog-detail-title">
+        <h4>${esc(entry.name)}</h4>
+        <div class="catalog-meta">
+          <span class="catalog-badge">${esc(entry.type_label)}</span>
+          <span class="catalog-badge">Step ${entry.index + 1}</span>
+          <span class="catalog-badge">${plural(entry.row_count, 'row', 'rows')} · ${plural(entry.col_count, 'column', 'columns')}</span>
+          ${entry.disabled ? '<span class="catalog-badge warn">Step is off</span>' : ''}
+        </div>
+      </div>
+      <div class="catalog-detail-actions">
+        <button type="button" class="btn btn-secondary btn-compact" id="catalogGoStepBtn">${icon('columns', 14)} Open step</button>
+        ${entry.col_count > 0 ? `<button type="button" class="btn btn-primary btn-compact" id="catalogQueryBtn" data-query-table="${esc(entry.sql_name)}">${icon('code', 14)} Query in SQL editor</button>` : ''}
+      </div>
+    </div>
+    <p class="catalog-sqlname">SQL table name: <code>${esc(entry.sql_name)}</code></p>
+    ${Array.isArray(entry.warnings) && entry.warnings.length ? callout(esc(entry.warnings[0]), 'warn', 'info') : ''}
+    <div class="catalog-section">
+      <div class="catalog-section-head"><span>Preview</span><span class="field-hint">${esc(previewNote)}</span></div>
+      ${sampleTableHtml(entry.columns, rows, { rowNumbers: true })}
+    </div>
+    <div class="catalog-section">
+      <div class="catalog-section-head"><span>Columns</span><span class="field-hint">${plural(entry.col_count, 'column', 'columns')}</span></div>
+      ${catalogStatsHtml(entry)}
+    </div>
+    <div class="catalog-section">
+      <div class="catalog-section-head"><span>Lineage</span></div>
+      <div class="catalog-lineage">
+        <div class="catalog-lineage-row"><span class="catalog-lineage-label">Inputs</span><span class="catalog-lineage-items">${namePills(entry.upstream)}</span></div>
+        <div class="catalog-lineage-row"><span class="catalog-lineage-label">Used by</span><span class="catalog-lineage-items">${namePills(entry.downstream)}</span></div>
+        ${exportText ? `<div class="catalog-lineage-row"><span class="catalog-lineage-label">Output</span><span class="catalog-lineage-items"><span class="catalog-pill output">${exportText}</span></span></div>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+
+function catalogModalHtml() {
+  const ui = catalogUI || {};
+  const entries = Array.isArray(ui.entries) ? ui.entries : [];
+  const errors = Array.isArray(ui.errors) ? ui.errors : [];
+  let body = '';
+  if (ui.loading) {
+    body = '<div class="loading-pane"><span class="big-spinner"></span><span>Reading project tables…</span></div>';
+  } else if (ui.error) {
+    body = callout(esc(ui.error), 'warn', 'alert');
+  } else if (!entries.length) {
+    body = `<div class="dashboard-empty"><p><strong>No tables yet.</strong></p><p class="field-hint">Add and run at least one step. Every step output appears here with preview rows, columns, and lineage.</p></div>`;
+  } else {
+    const selected = entries.find((entry) => entry.step_id === ui.selectedStepId) || entries[entries.length - 1];
+    const errorTitle = errors.length === 1 ? '1 step has an error' : `${errors.length} steps have errors`;
+    const errorNote = errors.length
+      ? callout(`<strong>${errorTitle} and ${errors.length === 1 ? 'is' : 'are'} not in the catalog yet.</strong> Fix ${errors.length === 1 ? 'it' : 'them'} and refresh.${errors.map((item) => `<span class="catalog-error-line"><strong>${esc(item.name || 'Step')}</strong>: ${esc(item.error || 'This step failed.')}</span>`).join('')}`, 'warn', 'alert')
+      : '';
+    const items = entries.map((entry) => `<button type="button" class="catalog-item ${entry.step_id === selected.step_id ? 'is-selected' : ''}" data-catalog-step="${esc(entry.step_id)}" aria-pressed="${entry.step_id === selected.step_id ? 'true' : 'false'}">
+      <span class="catalog-item-name">${esc(entry.name)}</span>
+      <span class="catalog-item-sql">${esc(entry.sql_name)}</span>
+      <span class="catalog-item-meta">${plural(entry.row_count, 'row', 'rows')} · ${plural(entry.col_count, 'column', 'columns')}</span>
+    </button>`).join('');
+    body = `${errorNote}<div class="catalog-summary">${plural(entries.length, 'table', 'tables')} from ${plural(ui.stepCount || (state.project ? state.project.steps.length : entries.length), 'step', 'steps')} · ${esc(formatDuration(ui.duration || 0))}</div>
+      <div class="catalog-layout">
+        <aside class="catalog-side" aria-label="Catalog tables">
+          <div class="data-pane-label">TABLES <span class="count-badge">${formatInt(entries.length)}</span></div>
+          <div class="catalog-list">${items}</div>
+        </aside>
+        <section class="catalog-main" aria-label="Table details">${catalogDetailHtml(selected, entries)}</section>
+      </div>`;
+  }
+  return `<div class="modal-backdrop"><div class="modal modal-xl catalog-modal" role="dialog" aria-modal="true" aria-label="Data catalog">
+    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('table', 18)}</span><div><h3>Data catalog</h3><p>Every table this project makes, with preview rows, columns, and lineage</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
+    <div class="modal-body">${body}</div>
+    <div class="modal-foot"><button type="button" class="btn btn-secondary btn-compact" id="catalogRefresh">${icon('refresh', 14)} Refresh</button><button type="button" class="btn btn-ghost" id="catalogClose">Close</button></div>
+  </div></div>`;
+}
+
+function bindCatalogModal() {
+  const refresh = $('#catalogRefresh');
+  if (refresh) refresh.addEventListener('click', async () => {
+    if (!catalogUI) return;
+    catalogUI.loading = true;
+    renderCatalogModal();
+    await refreshCatalogModal();
+  });
+  $$('[data-catalog-step]').forEach((btn) => btn.addEventListener('click', () => {
+    if (!catalogUI) return;
+    catalogUI.selectedStepId = btn.dataset.catalogStep || '';
+    renderCatalogModal();
+    const again = document.querySelector('#modalRoot .catalog-item.is-selected');
+    if (again) again.focus();
+  }));
+  const queryBtn = $('#catalogQueryBtn');
+  if (queryBtn) queryBtn.addEventListener('click', () => {
+    const tableName = queryBtn.dataset.queryTable || '';
+    cancelModal();
+    openSqlEditor(tableName ? `SELECT * FROM ${sqlQuoteName(tableName)} LIMIT 100;` : '');
+  });
+  const stepBtn = $('#catalogGoStepBtn');
+  if (stepBtn) stepBtn.addEventListener('click', () => {
+    if (!catalogUI) return;
+    const stepId = catalogUI.selectedStepId;
+    cancelModal();
+    if (stepId) selectStep(stepId);
+  });
+  const close = $('#catalogClose');
+  if (close) close.addEventListener('click', () => cancelModal());
+}
+
+function renderCatalogModal() {
+  if (!catalogUI) return;
+  const root = $('#modalRoot');
+  if (root && !root.innerHTML.trim()) lastModalFocus = document.activeElement;
+  root.innerHTML = catalogModalHtml();
+  document.body.classList.add('modal-open');
+  activeModal = { type: 'catalog', resolve: null };
+  bindCatalogModal();
+  enhanceAccessibility(root);
+  if (document.activeElement === lastModalFocus || !document.activeElement || !root.contains(document.activeElement)) focusModal();
+  const selectedItem = root.querySelector('.catalog-item.is-selected');
+  if (selectedItem) {
+    const active = document.activeElement;
+    if (active && active.classList && active.classList.contains('catalog-item') && active !== selectedItem) selectedItem.focus();
+    if (typeof selectedItem.scrollIntoView === 'function') selectedItem.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+async function refreshCatalogModal() {
+  try {
+    const data = await postJson('/api/catalog', { ...projectRequestBase(), preview_rows: 10 });
+    if (!catalogUI) return;
+    catalogUI.entries = Array.isArray(data.entries) ? data.entries : [];
+    catalogUI.errors = Array.isArray(data.errors) ? data.errors : [];
+    catalogUI.duration = data.duration_ms || 0;
+    catalogUI.stepCount = data.step_count || 0;
+    if (!catalogUI.entries.some((entry) => entry.step_id === catalogUI.selectedStepId)) {
+      catalogUI.selectedStepId = catalogUI.entries.length ? catalogUI.entries[catalogUI.entries.length - 1].step_id : '';
+    }
+    catalogUI.error = '';
+  } catch (error) {
+    if (catalogUI) catalogUI.error = error.message || String(error);
+  }
+  if (!catalogUI) return;
+  catalogUI.loading = false;
+  renderCatalogModal();
+}
+
+async function openCatalogModal() {
+  if (!state.project) return;
+  catalogUI = { entries: [], errors: [], loading: true, error: '', selectedStepId: '', duration: 0, stepCount: 0 };
+  renderCatalogModal();
+  await refreshCatalogModal();
+}
+
+function sqlEditorHtml() {
+  const ui = sqlUI || {};
+  const tables = Array.isArray(ui.tables) ? ui.tables : [];
+  const result = ui.result;
+  const tableItems = tables.length
+    ? tables.map((table) => `<button type="button" class="sql-table-btn" data-sql-table="${esc(table.name)}" title="Add ${esc(table.name)} to the query">
+        <span class="sql-table-name">${esc(table.name)}</span>
+        <span class="sql-table-label">${esc(table.label || '')}</span>
+        <span class="sql-table-meta">${plural(table.row_count, 'row', 'rows')} · ${plural((table.columns || []).length, 'column', 'columns')}</span>
+        <span class="sql-table-cols">${esc((table.columns || []).join(', '))}</span>
+      </button>`).join('')
+    : `<p class="field-hint">${ui.loading ? 'Reading project tables…' : 'No tables yet. Add a step that loads data first.'}</p>`;
+  let resultHtml;
+  if (ui.running) {
+    resultHtml = '<div class="loading-pane"><span class="big-spinner"></span><span>Running query…</span></div>';
+  } else if (ui.error) {
+    resultHtml = callout(esc(ui.error), 'warn', 'alert');
+  } else if (result) {
+    const rows = Array.isArray(result.rows) ? result.rows : [];
+    const returned = Number(result.returned ?? rows.length);
+    const countText = result.truncated
+      ? `Showing the first ${formatInt(returned)} rows (limit ${formatInt(result.max_rows || 500)})`
+      : `${plural(returned, 'row', 'rows')} returned`;
+    resultHtml = `<div class="sql-result-head"><span>${esc(countText)}</span><span>${esc(formatDuration(result.duration_ms || 0))}</span></div>${sampleTableHtml(result.columns, rows, { rowNumbers: true })}`;
+    if (result.truncated) resultHtml += '<p class="field-hint">Add a WHERE clause or a LIMIT to narrow the result.</p>';
+  } else if (ui.loading) {
+    resultHtml = '<div class="loading-pane"><span class="big-spinner"></span><span>Reading project tables…</span></div>';
+  } else {
+    resultHtml = `<div class="state-pane compact"><span class="state-icon">${icon('code', 22)}</span><h3>Write a query and press Run query</h3><p>Every step output is a table. Click a table on the left to add its name, then run the SELECT.</p></div>`;
+  }
+  return `<div class="modal-backdrop"><div class="modal modal-xl sql-modal" role="dialog" aria-modal="true" aria-label="SQL editor">
+    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('code', 18)}</span><div><h3>SQL editor</h3><p>Query the tables from this project with DuckDB. SELECT only. Nothing is written.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
+    <div class="modal-body">
+      <div class="sql-layout">
+        <aside class="sql-side" aria-label="Tables in this project">
+          <div class="data-pane-label">TABLES <span class="count-badge">${formatInt(tables.length)}</span></div>
+          <p class="field-hint sql-side-hint">Click a table to add its name to the query.</p>
+          <div class="sql-tables" id="sqlTables">${tableItems}</div>
+        </aside>
+        <section class="sql-main" aria-label="SQL query and results">
+          <label class="field-label" for="sqlEditorInput">Query</label>
+          <textarea id="sqlEditorInput" class="textarea sql-editor-input" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='SELECT * FROM "my_table" LIMIT 100;'>${esc(ui.sql || '')}</textarea>
+          <div class="sql-toolbar">
+            <button type="button" class="btn btn-primary btn-compact" id="sqlRunBtn">${icon('play', 14)} Run query</button>
+            <span class="field-hint">Press Ctrl+Enter to run. One SELECT statement runs at a time. Exports and other writes do not run.</span>
+          </div>
+          <div class="sql-result" id="sqlResult">${resultHtml}</div>
+        </section>
+      </div>
+    </div>
+    <div class="modal-foot"><button type="button" class="btn btn-ghost" id="sqlClose">Close</button></div>
+  </div></div>`;
+}
+
+function insertSqlTableName(name) {
+  const input = $('#sqlEditorInput');
+  if (!sqlUI || !name) return;
+  if (!input) {
+    const text = String(sqlUI.sql || '');
+    sqlUI.sql = `${text}${text && !/\s$/.test(text) ? ' ' : ''}${sqlQuoteName(name)}`;
+    return;
+  }
+  const text = input.value;
+  const quoted = sqlQuoteName(name);
+  const start = input.selectionStart == null ? text.length : input.selectionStart;
+  const end = input.selectionEnd == null ? text.length : input.selectionEnd;
+  input.value = text.slice(0, start) + quoted + text.slice(end);
+  const caret = start + quoted.length;
+  sqlUI.sql = input.value;
+  input.focus();
+  try { input.setSelectionRange(caret, caret); } catch (error) { /* ignore */ }
+}
+
+async function runSqlEditor() {
+  if (!sqlUI || sqlUI.running) return;
+  const input = $('#sqlEditorInput');
+  if (input) sqlUI.sql = input.value;
+  const query = String(sqlUI.sql || '').trim();
+  if (!query) {
+    sqlUI.error = 'Enter a SQL query first.';
+    sqlUI.result = null;
+    renderSqlEditorModal();
+    return;
+  }
+  sqlUI.running = true;
+  sqlUI.error = '';
+  renderSqlEditorModal();
+  try {
+    const data = await postJson('/api/sql', { ...projectRequestBase(), sql: query, max_rows: 500 });
+    if (!sqlUI) return;
+    sqlUI.result = data;
+    if (Array.isArray(data.tables)) sqlUI.tables = data.tables;
+    sqlUI.error = '';
+  } catch (error) {
+    if (!sqlUI) return;
+    sqlUI.result = null;
+    sqlUI.error = error.message || String(error);
+  }
+  if (!sqlUI) return;
+  sqlUI.running = false;
+  sqlUI.loading = false;
+  renderSqlEditorModal();
+  const again = $('#sqlEditorInput');
+  if (again) again.focus();
+}
+
+function bindSqlEditorModal() {
+  const input = $('#sqlEditorInput');
+  if (input) {
+    input.addEventListener('input', () => { if (sqlUI) sqlUI.sql = input.value; });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        runSqlEditor();
+      }
+    });
+  }
+  const runBtn = $('#sqlRunBtn');
+  if (runBtn) runBtn.addEventListener('click', runSqlEditor);
+  $$('[data-sql-table]').forEach((btn) => btn.addEventListener('click', () => insertSqlTableName(btn.dataset.sqlTable || '')));
+  const close = $('#sqlClose');
+  if (close) close.addEventListener('click', () => cancelModal());
+}
+
+function renderSqlEditorModal() {
+  if (!sqlUI) return;
+  const root = $('#modalRoot');
+  if (root && !root.innerHTML.trim()) lastModalFocus = document.activeElement;
+  root.innerHTML = sqlEditorHtml();
+  document.body.classList.add('modal-open');
+  activeModal = { type: 'sql-editor', resolve: null };
+  bindSqlEditorModal();
+  enhanceAccessibility(root);
+  if (document.activeElement === lastModalFocus || !document.activeElement || !root.contains(document.activeElement)) focusModal();
+}
+
+async function refreshSqlEditorTables() {
+  try {
+    const data = await postJson('/api/sql', { ...projectRequestBase(), sql: '' });
+    if (!sqlUI) return;
+    sqlUI.tables = Array.isArray(data.tables) ? data.tables : [];
+    if (!String(sqlUI.sql || '').trim() && sqlUI.tables.length) {
+      const last = sqlUI.tables[sqlUI.tables.length - 1];
+      sqlUI.sql = `SELECT * FROM ${sqlQuoteName(last.name)} LIMIT 100;`;
+    }
+    sqlUI.error = '';
+  } catch (error) {
+    if (sqlUI) sqlUI.error = error.message || String(error);
+  }
+  if (!sqlUI) return;
+  sqlUI.loading = false;
+  renderSqlEditorModal();
+}
+
+async function openSqlEditor(prefill = '') {
+  if (!state.project) return;
+  sqlUI = { tables: [], sql: typeof prefill === 'string' ? prefill : '', result: null, error: '', loading: true, running: false };
+  renderSqlEditorModal();
+  await refreshSqlEditorTables();
 }
 
 async function saveScheduleFromModal() {
@@ -6611,7 +7015,7 @@ function openApiEditor(existingId = null, options = {}) {
   }
   apiUI = {
     view: 'form', draft, editingId, editingSharedId: null, forStepId: options.forStepId || null, backToList: !!options.backToList,
-    onSaved: typeof options.onSaved === 'function' ? options.onSaved : null,
+    onSaved: typeof options.onSaved === 'function' ? options.onSaved : null, sampleStepId: '',
     error: '', testState: null, testing: false
   };
   renderApisModal();
@@ -6626,9 +7030,21 @@ function openSharedEditor(sharedId) {
   draft.shared_id = shared.id;
   apiUI = {
     view: 'form', draft, editingId: null, editingSharedId: shared.id, forStepId: null, backToList: true,
-    onSaved: null, error: '', testState: null, testing: false
+    onSaved: null, sampleStepId: '', error: '', testState: null, testing: false
   };
   renderApisModal();
+}
+
+function apiEditorSampleSteps() {
+  if (!apiUI || apiUI.view !== 'form' || apiUI.draft.provider !== 'rest' || apiUI.editingSharedId || !apiUI.editingId) return [];
+  const steps = Array.isArray(state.project.steps) ? state.project.steps : [];
+  return steps.filter((item) => item.type === 'api' && (item.config || {}).connection === apiUI.editingId && String((item.config || {}).method || 'GET').toUpperCase() === 'GET');
+}
+
+function apiEditorSampleStep() {
+  const steps = apiEditorSampleSteps();
+  const stepId = String((apiUI && apiUI.sampleStepId) || '');
+  return steps.find((item) => item.id === stepId) || null;
 }
 
 function apiEditorHtml() {
@@ -6674,6 +7090,20 @@ function apiEditorHtml() {
       fields += `<div class="api-kv-row"><input class="text-input" data-api-header-name="${i}" value="${esc((header && header.name) || '')}" placeholder="Header name" aria-label="Header name" autocomplete="off" spellcheck="false"><input class="text-input" data-api-header-value="${i}" value="${esc((header && header.value) || '')}" placeholder="Header value" aria-label="Header value" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn tiny subtle danger-hover" data-action="api-remove-header" data-index="${i}" title="Remove header">${icon('x', 14)}</button></div>`;
     });
     fields += `<button type="button" class="btn btn-dashed" data-action="api-add-header">${icon('plus', 15)} Add header</button><p class="field-hint">Sent with every request. Values can use environment variables, such as <code>${esc(keyExample)}</code>.</p></div>`;
+    if (!editingShared && apiUI.editingId) {
+      const sampleSteps = apiEditorSampleSteps();
+      if (sampleSteps.length) {
+        const sampleItems = [{ value: '', label: 'None — test the base URL only' }].concat(sampleSteps.map((item) => {
+          const stepConfig = item.config || {};
+          const stepPath = String(stepConfig.path || '').trim() || '(base URL)';
+          return { value: item.id, label: `${item.name} · GET ${stepPath}` };
+        }));
+        const selectedSample = apiEditorSampleStep();
+        fields += fieldHtml('Sample request (optional)', selectHtml('apiSampleStep', sampleItems, selectedSample ? selectedSample.id : ''), 'Test connection sends a GET request to the base URL. Pick a GET Load from API step to send that step\'s request with the unsaved connection values above instead, and show the first rows here. Nothing is written.');
+      } else {
+        fields += `<p class="field-hint" style="margin-bottom:10px">Test connection sends a GET request to the base URL. To test a sample request, add a GET Load from API step that uses this connection.</p>`;
+      }
+    }
   } else if (provider === 'airtable') {
     const defaultUrl = API_PROVIDER_DEFAULT_URL[provider] || '';
     const airtableExample = '${AIRTABLE_TOKEN}';
@@ -6689,9 +7119,10 @@ function apiEditorHtml() {
   }
   fields += `<div class="field-row api-field-row">${fieldHtml('Timeout (seconds)', `<input id="apiConnTimeout" class="text-input" type="number" min="1" max="120" value="${esc(draft.timeout_seconds ?? 30)}" autocomplete="off">`)}<div class="form-block"><label class="check-line" style="margin-top:22px"><input type="checkbox" id="apiConnVerifyTls" class="chk" ${draft.verify_tls !== false ? 'checked' : ''}><span>Verify TLS certificates</span></label><p class="field-hint">Turn off only for a local test server.</p></div></div>`;
   const testing = !!apiUI.testing;
+  const sampleStep = apiEditorSampleStep();
   const errorHtml = apiUI.error ? `<div class="fb-error show" style="margin:0 0 10px">${esc(apiUI.error)}</div>` : '';
   const test = apiUI.testState;
-  const testHtml = test ? `<div class="conn-test show ${test.kind}">${icon(test.kind === 'ok' ? 'check' : 'alert', 15)}<span>${esc(test.message)}</span></div>` : '';
+  const testHtml = test ? `<div class="conn-test show ${test.kind}">${icon(test.kind === 'ok' ? 'check' : 'alert', 15)}<span>${esc(test.message)}</span></div>${test.kind === 'ok' ? apiSampleRowsHtml(test.columns, test.rows) : ''}` : '';
   const backButton = apiUI.backToList
     ? `<button type="button" class="btn btn-ghost" data-action="api-back" ${testing ? 'disabled' : ''}>Back</button>`
     : `<button type="button" class="btn btn-ghost" data-action="modal-close" ${testing ? 'disabled' : ''}>Cancel</button>`;
@@ -6699,7 +7130,7 @@ function apiEditorHtml() {
     <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon" style="color:#6d28d9;background:#ede9fe">${icon('api', 18)}</span><div><h3>${esc(title)}</h3><p>Saved with this project. Test the connection before you use it in a step.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" ${testing ? 'disabled' : ''}>${icon('x', 18)}</button></div>
     <div class="modal-body"><div class="conn-form">${fields}${errorHtml}${testHtml}</div></div>
     <div class="modal-foot conn-foot">
-      <button type="button" class="btn btn-secondary" id="apiTestBtn" ${testing ? 'disabled' : ''}>${testing ? '<span class="mini-spinner"></span> Testing…' : `${icon('api', 15)} Test connection`}</button>
+      <button type="button" class="btn btn-secondary" id="apiTestBtn" ${testing ? 'disabled' : ''}>${testing ? '<span class="mini-spinner"></span> Testing…' : `${icon('api', 15)} ${sampleStep ? 'Test sample request' : 'Test connection'}`}</button>
       ${editingShared
         ? `<span class="spacer"></span>${backButton}<button type="button" class="btn btn-primary" id="apiSharedSaveBtn" ${testing ? 'disabled' : ''} title="Update this shared connection for all projects">Update shared connection</button>`
         : `<button type="button" class="btn btn-secondary" id="apiSharedSaveBtn" ${testing ? 'disabled' : ''} title="${sharedLink ? 'Update the shared copy for all projects' : 'Save a copy in the shared list for all projects'}">${sharedLink ? 'Update shared connection' : 'Save to shared list'}</button>
@@ -6786,6 +7217,7 @@ function bindApiEditor() {
     else if (provider !== 'rest') apiUI.draft.auth_type = 'service_account';
     else if (!Object.prototype.hasOwnProperty.call(API_AUTH_LABEL, apiUI.draft.auth_type) || apiUI.draft.auth_type === 'service_account') apiUI.draft.auth_type = 'none';
     if (!API_GOOGLE_PROVIDERS.includes(provider)) apiUI.draft.allow_writes = false;
+    apiUI.sampleStepId = '';
     apiUI.error = '';
     apiUI.testState = null;
     renderApisModal();
@@ -6793,6 +7225,13 @@ function bindApiEditor() {
   on('apiAuthType', 'change', (event) => {
     syncApiDraftFromForm();
     apiUI.draft.auth_type = event.target.value;
+    apiUI.error = '';
+    apiUI.testState = null;
+    renderApisModal();
+  });
+  on('apiSampleStep', 'change', (event) => {
+    syncApiDraftFromForm();
+    apiUI.sampleStepId = event.target.value;
     apiUI.error = '';
     apiUI.testState = null;
     renderApisModal();
@@ -6807,15 +7246,25 @@ async function testApiFromEditor() {
   const error = validateApiDraft(apiUI.draft);
   if (error) { apiUI.error = error; apiUI.testState = null; renderApisModal(); return; }
   const context = apiUI;
+  const sampleStep = apiEditorSampleStep();
   context.error = '';
   context.testState = null;
   context.testing = true;
   renderApisModal();
   try {
-    const result = await postJson('/api/apis/test', { connection: cleanApiDraft(context.draft), project_dir: state.projectDir || null });
+    const payload = { connection: cleanApiDraft(context.draft), project_dir: state.projectDir || null };
+    const result = sampleStep
+      ? await postJson('/api/apis/sample', { ...payload, config: sampleStep.config || {} })
+      : await postJson('/api/apis/test', payload);
     if (apiUI !== context) return;
     context.testing = false;
-    context.testState = { kind: 'ok', message: result.message || 'Connection works.' };
+    const cols = Array.isArray(result.columns) ? result.columns : [];
+    const rows = Array.isArray(result.rows) ? result.rows : [];
+    const notes = Array.isArray(result.warnings) ? result.warnings : [];
+    const message = sampleStep
+      ? `Sample request “${sampleStep.name}”: ${result.message || 'Sample read OK.'}${cols.length ? ` Columns: ${cols.join(', ')}.` : ''}${notes.length ? ` ${notes.join(' ')}` : ''}`
+      : (result.message || 'Connection works.');
+    context.testState = { kind: 'ok', message, columns: cols, rows };
     renderApisModal();
   } catch (error) {
     if (apiUI !== context) return;
@@ -7448,6 +7897,10 @@ function bindStaticEvents() {
   $('#redoBtn').addEventListener('click', redoProject);
   $('#runBtn').addEventListener('click', openRunParamsModal);
   $('#historyBtn').addEventListener('click', openHistoryModal);
+  const catalogBtn = $('#catalogBtn');
+  if (catalogBtn) catalogBtn.addEventListener('click', openCatalogModal);
+  const sqlBtn = $('#sqlBtn');
+  if (sqlBtn) sqlBtn.addEventListener('click', () => openSqlEditor());
   const dashboardBtn = $('#dashboardBtn');
   if (dashboardBtn) dashboardBtn.addEventListener('click', openDashboardModal);
   const secretsBtn = $('#secretsBtn');

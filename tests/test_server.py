@@ -320,7 +320,7 @@ class ServerTestCase(unittest.TestCase):
                 length = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(length) if length else b""
                 seen.append((method, self.path))
-                if method == "GET" and self.path == "/orders":
+                if method == "GET" and self.path.split("?", 1)[0] == "/orders":
                     body = b'{"data":{"items":[{"id":1,"name":"Ann"},{"id":2,"name":"Bob"}]}}'
                     self._reply(200, body, "application/json")
                 elif method == "POST" and self.path == "/orders":
@@ -350,6 +350,39 @@ class ServerTestCase(unittest.TestCase):
             status, error = self.request("POST", "/api/apis/test", {"connection": "nope"})
             self.assertEqual(status, 400)
             self.assertIn("connection object", error["error"])
+
+            status, sample = self.request(
+                "POST",
+                "/api/apis/sample",
+                {
+                    "connection": connection,
+                    "config": {
+                        "connection": "api_local",
+                        "method": "GET",
+                        "path": "/orders",
+                        "record_path": "data.items",
+                        "pagination": "page",
+                        "page_param": "page",
+                        "page_size_param": "limit",
+                        "page_size": 1,
+                    },
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(sample["ok"])
+            self.assertEqual(sample["columns"], ["id", "name"])
+            self.assertEqual(sample["rows"], [[1, "Ann"], [2, "Bob"]])
+            self.assertEqual(sample["row_count"], 2)
+            self.assertIn("page=1", seen[-1][1])
+            self.assertIn("limit=1", seen[-1][1])
+
+            status, error = self.request(
+                "POST",
+                "/api/apis/sample",
+                {"connection": connection, "config": {"connection": "api_local", "method": "POST", "path": "/orders"}},
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("GET requests only", error["error"])
 
             project = {
                 "version": 1,
