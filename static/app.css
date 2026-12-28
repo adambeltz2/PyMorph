@@ -1007,9 +1007,16 @@ body.high-contrast .sidebar :focus-visible { outline-color: #fff; }
 .catalog-list, .sql-tables { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 2px; }
 .data-pane-label { flex: none; margin-bottom: 6px; color: #98a2b3; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; }
 .data-pane-label .count-badge { margin-left: 4px; letter-spacing: 0; }
-.catalog-item { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 9px; text-align: left; background: #fff; border: 1px solid transparent; border-radius: 9px; cursor: pointer; }
-.catalog-item:hover { background: #f8f9fc; }
-.catalog-item.is-selected { background: var(--accent-soft); border-color: #c7d2fe; }
+.catalog-item, .catalog-item-saved { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 9px; text-align: left; background: #fff; border: 1px solid transparent; border-radius: 9px; cursor: pointer; }
+.catalog-item:hover, .catalog-item-saved:hover { background: #f8f9fc; }
+.catalog-item.is-selected, .catalog-item-saved.is-selected { background: var(--accent-soft); border-color: #c7d2fe; }
+.catalog-group-label { margin-top: 10px; }
+.catalog-saved-empty { margin: 2px 4px 4px; }
+.catalog-badge.saved { color: #3f478a; background: #eef2ff; }
+.catalog-version-row { display: flex; align-items: center; gap: 8px; }
+.catalog-version-row .field-label { flex: none; margin: 0; }
+.catalog-version-row .select { flex: 1; min-width: 0; }
+.catalog-query { display: block; padding: 5px 7px; color: #3f478a; background: #f2f4ff; border-radius: 6px; font-family: var(--mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .catalog-item-name { color: #182230; font-size: 12.5px; font-weight: 650; overflow-wrap: anywhere; }
 .catalog-item-sql { color: #667085; font-family: var(--mono); font-size: 10.5px; overflow-wrap: anywhere; }
 .catalog-item-meta { color: #98a2b3; font-size: 10.5px; }
@@ -1032,7 +1039,7 @@ body.high-contrast .sidebar :focus-visible { outline-color: #fff; }
 .catalog-lineage-items { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .catalog-pill { display: inline-flex; padding: 2px 7px; color: #344054; background: #f2f4f7; border: 1px solid #eaecf0; border-radius: 999px; font-size: 11px; }
 .catalog-pill.output { color: #05603a; background: var(--green-bg); border-color: #d1fadf; }
-.catalog-item:focus-visible, .sql-table-btn:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 1px; }
+.catalog-item:focus-visible, .catalog-item-saved:focus-visible, .sql-table-btn:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 1px; }
 .sql-side-hint { margin: 0 0 6px; }
 .sql-table-btn { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 7px 8px; text-align: left; background: #fff; border: 1px solid var(--line-soft); border-radius: 8px; cursor: pointer; }
 .sql-table-btn:hover { background: #fafaff; border-color: #b9baf5; }
@@ -1046,11 +1053,14 @@ body.high-contrast .sidebar :focus-visible { outline-color: #fff; }
 .sql-toolbar .field-hint { margin: 0; }
 .sql-result { flex: 1; min-height: 0; overflow-y: auto; padding-top: 4px; }
 .sql-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; color: #475467; font-size: 11.5px; font-weight: 600; }
+.sql-save-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.sql-save-row .field-label { flex: none; margin: 0; }
+.sql-save-name { flex: 1; min-width: 140px; max-width: 260px; }
 .sql-result .diff-table-wrap { max-height: 240px; overflow: auto; }
 .state-pane.compact { padding: 26px 14px; }
 .state-pane.compact h3 { font-size: 14px; }
 .state-pane.compact p { font-size: 12px; }
-body.high-contrast .catalog-item, body.high-contrast .sql-table-btn, body.high-contrast .sql-editor-input { border: 2px solid #000; background: #fff; }
+body.high-contrast .catalog-item, body.high-contrast .catalog-item-saved, body.high-contrast .sql-table-btn, body.high-contrast .sql-editor-input { border: 2px solid #000; background: #fff; }
 @media (max-width: 760px) {
   .modal.modal-xl { height: min(88vh, 760px); }
   .catalog-modal .modal-body, .sql-modal .modal-body { display: block; overflow-y: auto; }

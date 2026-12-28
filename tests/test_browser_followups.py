@@ -1215,6 +1215,188 @@ class BrowserFollowupUITests(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
 
+    def test_remove_saved_catalog_table_and_version_ui(self):
+        page = self.page
+
+        # Save the summary table twice so it has two versions.
+        with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+            page.click("#catalogBtn")
+        page.wait_for_selector("#modalRoot .catalog-item")
+        for expected in ("v1", "v2"):
+            page.locator("#modalRoot .catalog-item", has_text="Summarize by region").click()
+            with page.expect_response(lambda r: "/api/catalog/save" in r.url and r.request.method == "POST"):
+                page.click("#catalogSaveBtn")
+            page.wait_for_function(
+                "(text) => document.querySelector('#modalRoot .catalog-item-saved')?.innerText.includes(text)", arg=expected
+            )
+            page.wait_for_selector("#modalRoot .catalog-item-saved.is-selected")
+            page.wait_for_selector("#modalRoot #catalogSavedVersion")
+        self.assertEqual(page.locator("#modalRoot .catalog-item-saved").count(), 1)
+        self.assertEqual(page.input_value("#modalRoot #catalogSavedVersion"), "2")
+        self.assertIn("Version 2 of 2", page.inner_text("#modalRoot .catalog-main"))
+
+        # Escape on the confirm keeps everything.
+        page.click("#modalRoot #catalogDeleteVersionBtn")
+        page.wait_for_selector("#modalRoot #confirmOk")
+        confirm_text = page.inner_text("#modalRoot .modal-sm")
+        self.assertIn("Remove version 2?", confirm_text)
+        self.assertIn("summarize_by_region", confirm_text)
+        self.assertIn("Parquet copy", confirm_text)
+        self.assertIn("other saved copy stays", confirm_text)
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#modalRoot .catalog-modal")
+        page.wait_for_selector("#modalRoot .catalog-item-saved")
+        self.assertEqual(page.locator("#modalRoot #catalogSavedVersion option").count(), 2)
+
+        # Cancel on the confirm keeps everything too.
+        page.click("#modalRoot #catalogDeleteVersionBtn")
+        page.wait_for_selector("#modalRoot #confirmCancel")
+        page.click("#modalRoot #confirmCancel")
+        page.wait_for_selector("#modalRoot .catalog-modal")
+        page.wait_for_selector("#modalRoot .catalog-item-saved")
+        self.assertEqual(page.locator("#modalRoot #catalogSavedVersion option").count(), 2)
+        self.assertIn("v2", page.inner_text("#modalRoot .catalog-item-saved"))
+
+        # Confirm removes version 2 and keeps version 1.
+        page.click("#modalRoot #catalogDeleteVersionBtn")
+        page.wait_for_selector("#modalRoot #confirmOk")
+        self.assertEqual(page.inner_text("#modalRoot #confirmOk"), "Remove version")
+        with page.expect_response(lambda r: "/api/catalog/delete" in r.url and r.request.method == "POST") as del_info:
+            page.click("#modalRoot #confirmOk")
+        self.assertEqual(del_info.value.status, 200)
+        page.wait_for_selector("#modalRoot .catalog-modal")
+        page.wait_for_function("() => document.querySelector('#modalRoot .catalog-item-saved')?.innerText.includes('v1')")
+        page.wait_for_selector("#modalRoot #catalogSavedVersion")
+        self.assertEqual(page.locator("#modalRoot #catalogSavedVersion option").count(), 1)
+        self.assertEqual(page.input_value("#modalRoot #catalogSavedVersion"), "1")
+        self.assertIn("Version 1 of 1", page.inner_text("#modalRoot .catalog-main"))
+        self.assertIn("Removed version 2 of summarize_by_region.", page.inner_text("#modalRoot .catalog-modal"))
+        self.assertEqual(page.locator("#modalRoot #catalogDeleteVersionBtn").count(), 0)
+        self.assertEqual(page.locator("#modalRoot #catalogDeleteTableBtn").count(), 1)
+
+        # Remove the whole saved table with a confirm.
+        page.click("#modalRoot #catalogDeleteTableBtn")
+        page.wait_for_selector("#modalRoot #confirmOk")
+        table_confirm = page.inner_text("#modalRoot .modal-sm")
+        self.assertIn("Remove saved table?", table_confirm)
+        self.assertIn("1 saved copy", table_confirm)
+        self.assertIn("Live step tables stay", table_confirm)
+        with page.expect_response(lambda r: "/api/catalog/delete" in r.url and r.request.method == "POST") as table_info:
+            page.click("#modalRoot #confirmOk")
+        self.assertEqual(table_info.value.status, 200)
+        page.wait_for_selector("#modalRoot .catalog-modal")
+        page.wait_for_function("() => document.querySelectorAll('#modalRoot .catalog-item-saved').length === 0")
+        modal_text = page.inner_text("#modalRoot .catalog-modal")
+        self.assertIn("Removed the saved table summarize_by_region and 1 saved copy.", modal_text)
+        self.assertEqual(page.locator("#modalRoot .catalog-item").count(), 8)
+        self.assertIn("No saved tables yet", page.inner_text("#modalRoot .catalog-side"))
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+    def test_saved_catalog_tables_and_versions_ui(self):
+        page = self.page
+
+        # Open the catalog: no saved tables yet.
+        with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+            page.click("#catalogBtn")
+        page.wait_for_selector("#modalRoot .catalog-item")
+        self.assertEqual(page.locator("#modalRoot .catalog-item-saved").count(), 0)
+        self.assertIn("No saved tables yet", page.inner_text("#modalRoot .catalog-side"))
+
+        # Select the summary table and save it to the catalog.
+        page.locator("#modalRoot .catalog-item", has_text="Summarize by region").click()
+        page.wait_for_function("() => document.querySelector('#modalRoot .catalog-detail h4')?.textContent?.includes('Summarize by region')")
+        self.assertIsNone(page.get_attribute("#modalRoot #catalogSaveBtn", "disabled"))
+        with page.expect_response(lambda r: "/api/catalog/save" in r.url and r.request.method == "POST") as save_info:
+            page.click("#catalogSaveBtn")
+        self.assertEqual(save_info.value.status, 200)
+        page.wait_for_selector("#modalRoot .catalog-item-saved.is-selected")
+        page.wait_for_selector("#modalRoot #catalogSavedVersion")
+        self.assertEqual(page.locator("#modalRoot .catalog-item-saved").count(), 1)
+        saved_text = page.inner_text("#modalRoot .catalog-item-saved")
+        self.assertIn("Summarize by region", saved_text)
+        self.assertIn("summarize_by_region", saved_text)
+        self.assertIn("v1", saved_text)
+        self.assertIn("Saved summarize_by_region as version 1.", page.inner_text("#modalRoot .catalog-modal"))
+        detail = page.inner_text("#modalRoot .catalog-main")
+        self.assertIn("Saved table", detail)
+        self.assertIn("Version 1 of 1", detail)
+        self.assertIn("Step: Summarize by region", detail)
+        self.assertIn("West", detail)
+        self.assertEqual(page.locator("#modalRoot #catalogSavedVersion option").count(), 1)
+        self.assertEqual(page.input_value("#modalRoot #catalogSavedVersion"), "1")
+
+        # Save the live table again: a second version is kept and both are listed.
+        page.locator("#modalRoot .catalog-item", has_text="Summarize by region").click()
+        with page.expect_response(lambda r: "/api/catalog/save" in r.url and r.request.method == "POST"):
+            page.click("#catalogSaveBtn")
+        page.wait_for_function("() => document.querySelector('#modalRoot .catalog-item-saved')?.innerText.includes('v2')")
+        page.wait_for_selector("#modalRoot .catalog-item-saved.is-selected")
+        page.wait_for_selector("#modalRoot #catalogSavedVersion")
+        self.assertEqual(page.locator("#modalRoot #catalogSavedVersion option").count(), 2)
+        self.assertEqual(page.input_value("#modalRoot #catalogSavedVersion"), "2")
+        options = page.locator("#modalRoot #catalogSavedVersion option").all_inner_texts()
+        self.assertTrue(options[0].startswith("Version 2 (latest)"))
+        self.assertTrue(options[1].startswith("Version 1"))
+        self.assertIn("Version 2 of 2", page.inner_text("#modalRoot .catalog-main"))
+        self.assertIn("All 4 rows", page.inner_text("#modalRoot .catalog-main"))
+
+        # Switch to the first version and check its own details.
+        page.select_option("#modalRoot #catalogSavedVersion", "1")
+        page.wait_for_function("() => document.querySelector('#modalRoot .catalog-main')?.innerText.includes('Version 1 of 2')")
+        self.assertIn("All 4 rows", page.inner_text("#modalRoot .catalog-main"))
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+        # Reload the app: the saved table and its versions are still in the catalog.
+        page.reload(wait_until="load")
+        page.wait_for_selector(".step-link")
+        page.wait_for_selector("#previewBody .data-table, #previewBody .preview-banner")
+        with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+            page.click("#catalogBtn")
+        page.wait_for_selector("#modalRoot .catalog-item-saved")
+        self.assertEqual(page.locator("#modalRoot .catalog-item-saved").count(), 1)
+        page.locator("#modalRoot .catalog-item-saved", has_text="summarize_by_region").click()
+        page.wait_for_selector("#modalRoot #catalogSavedVersion")
+        self.assertEqual(page.locator("#modalRoot #catalogSavedVersion option").count(), 2)
+        self.assertIn("Version 2 of 2", page.inner_text("#modalRoot .catalog-main"))
+        self.assertIn("All 4 rows", page.inner_text("#modalRoot .catalog-main"))
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+        # Save a SQL result to the catalog with a name.
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+            page.click("#sqlBtn")
+        page.wait_for_selector("#modalRoot [data-sql-table]")
+        page.fill("#sqlEditorInput", 'SELECT region, revenue FROM "sort_by_revenue" ORDER BY revenue DESC LIMIT 2;')
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+            page.click("#sqlRunBtn")
+        page.wait_for_selector("#sqlResult .diff-table tbody tr")
+        self.assertEqual(page.input_value("#modalRoot #sqlSaveName"), "query_result")
+        page.fill("#modalRoot #sqlSaveName", "Top regions")
+        with page.expect_response(lambda r: "/api/catalog/save" in r.url and r.request.method == "POST") as sql_save:
+            page.click("#modalRoot #sqlSaveBtn")
+        self.assertEqual(sql_save.value.status, 200)
+        page.wait_for_function("() => document.querySelector('#sqlResult')?.innerText.includes('top_regions')")
+        sql_result_text = page.inner_text("#sqlResult")
+        self.assertIn("version 1", sql_result_text)
+        self.assertEqual(page.input_value("#modalRoot #sqlSaveName"), "Top regions")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
+        # The SQL result now shows as a saved table in the catalog too.
+        with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+            page.click("#catalogBtn")
+        page.wait_for_selector("#modalRoot .catalog-item-saved")
+        self.assertEqual(page.locator("#modalRoot .catalog-item-saved").count(), 2)
+        page.locator("#modalRoot .catalog-item-saved", has_text="Top regions").click()
+        page.wait_for_function("() => document.querySelector('#modalRoot .catalog-main')?.innerText.includes('top_regions')")
+        saved_detail = page.inner_text("#modalRoot .catalog-main")
+        self.assertIn("SELECT region, revenue FROM", saved_detail)
+        self.assertIn("West", saved_detail)
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+
     def test_accessibility_modal_focus_contrast_and_css(self):
         page = self.page
 

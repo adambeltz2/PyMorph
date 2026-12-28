@@ -4,7 +4,7 @@ This file lists the next steps for PyMorph Studio. Do the steps in order. Each s
 
 ## Where the project is now (28 December 2026)
 
-- Version 0.6.0 is in progress on `main`. The six **Next steps (agent plan, 27 December 2026)** items are done in code, docs, tests, screenshots, and clips, and the version is bumped to 0.6.0. The **Flowfile-inspired features (28 December 2026)** are also in: MIT License, data catalog, and SQL editor, on top of the live step preview that was already in the app. No `v0.6.0` tag or release exists yet. Manual checks remain in **Your list**.
+- Version 0.6.0 is in progress on `main`. The six **Next steps (agent plan, 27 December 2026)** items are done in code, docs, tests, screenshots, and clips, and the version is bumped to 0.6.0. The **Flowfile-inspired features (28 December 2026)** are also in: MIT License, data catalog with saved tables and versions, and SQL editor, on top of the live step preview that was already in the app. No `v0.6.0` tag or release exists yet. Manual checks remain in **Your list**.
 - Version 0.5.0 is released on GitHub. Tag `v0.5.0` has the three bundles (`pymorph-studio-linux.tar.gz`, `pymorph-studio-windows.zip`, `pymorph-studio-macos.zip`) and the Docker image `ghcr.io/adambeltz2/pymorph` (tags `0.5.0`, `0.5`, `latest`). The bundles are unsigned because no signing secrets are set.
 - CI is green on Linux, Windows, and macOS with Python 3.10 to 3.13, plus the `browser`, `performance`, and live MySQL and SQL Server jobs.
 - Release workflow check (27 December 2026): a manual run of `.github/workflows/release.yml` on `main` (run 7, run ID `52138539760`) passed on Linux, Windows, macOS, Docker, and live databases with zero warnings. All actions run on Node.js 24. On a manual run, the Docker login step and the `release` job are skipped. So the tag-only release steps (artifact download, GHCR login, and GitHub Release) are still untested until a release tag.
@@ -154,7 +154,7 @@ These are the next tasks after the 0.6.0 work, in order. Start at the top unless
 
 ### Next pick
 
-Follow-up 1 (refresh tutorial screenshots and clips), follow-up 3 (harden Google and BigQuery writes), follow-up 4 (shared connections polish), follow-up 5 (sample read and test for REST connections), and follow-up 7 (MIT License, data catalog, and SQL editor) are done. Next is **Your list** when the accounts and certificates are ready, then follow-up 6 (more connectors and writes) after the live Airtable check passes. The next agent-only steps are phases 2 and up under **Flowfile-inspired features** below.
+Follow-up 1 (refresh tutorial screenshots and clips), follow-up 3 (harden Google and BigQuery writes), follow-up 4 (shared connections polish), follow-up 5 (sample read and test for REST connections), and follow-up 7 (MIT License, data catalog, and SQL editor) are done. Next is **Your list** when the accounts and certificates are ready, then follow-up 6 (more connectors and writes) after the live Airtable check passes. The next agent-only step is phase 2 (SQL editor extras) under **Flowfile-inspired features** below.
 
 ## Flowfile-inspired features (28 December 2026)
 
@@ -166,19 +166,20 @@ Flowfile (flowfile.io) is a visual ETL tool with a canvas, a data catalog, a SQL
 | --- | --- | --- |
 | MIT License | Done (28 December 2026) | `LICENSE`, `pyproject.toml` license field, package and PyInstaller data, README License section, tutorial. |
 | Preview data at every step | Already in the app; catalog extends it (28 December 2026) | The preview panel updates live for the selected step, and each step card shows row and column counts. The new data catalog adds the first rows and column summary for every step output in one place, so you can check any step without selecting it first. |
-| Data catalog | Done (28 December 2026) | **Catalog** in the top bar lists every table the project makes with preview rows, columns, column summary, and lineage (inputs, used by, output). It runs the current project in preview mode, so unsaved edits show and nothing is written. Tables are live step outputs, not saved copies yet. |
+| Data catalog | Done (28 December 2026) | **Catalog** in the top bar lists every table the project makes with preview rows, columns, column summary, and lineage (inputs, used by, output). It runs the current project in preview mode, so unsaved edits show and nothing is written. Tables are live step outputs; saved copies are listed beside them. |
+| Saved catalog tables and versions | Done (28 December 2026) | **Save to catalog** stores the full output of a live step table as a Parquet copy in `.pymorph_data/catalog` with its metadata. **Save result as** in the SQL editor stores a named SQL result the same way. A second save adds a version and keeps the earlier copies. The catalog shows saved tables beside live tables, with a version picker, preview, column summary, and source. **Remove version** and **Remove saved table** delete copies after a confirm. Saving needs a saved project file. |
 | SQL editor | Done (28 December 2026) | **SQL** in the top bar opens a DuckDB editor over the project tables. Each step output gets a stable SQL name from the step name. It runs one SELECT, shows up to 500 rows, and writes nothing. External access is off, as in the SQL query step. |
 
 The workflow stays a linear list of steps. These features add reading and checking tools around it; they do not change the project file format or the run path.
 
 ### How to work the next parts in (in order)
 
-| Order | Item | Size | How it fits | Done when |
-| --- | --- | --- | --- | --- |
-| 1 | Saved catalog tables and versions | 3 to 5 days | Add **Save to catalog** (or catalog on Run) for an export or SQL result. Store a Parquet copy and metadata in the project folder or `.pymorph_data`, with row count, columns, source step, and last run time. The catalog then shows saved tables beside live step tables. | A saved table stays after reload, a second save keeps a version, and the catalog lists both. Tests and docs cover it. |
-| 2 | SQL editor extras | 1 to 2 days | Keep recent queries in the browser, copy results as CSV, and add **Use as SQL step** when the query only uses `input` (the previous step). | Queries survive closing the modal, Copy CSV works, and the step adds with the query filled in. Tests cover it. |
-| 3 | Catalog across projects and search | 2 to 3 days | Add a catalog scope choice for saved projects in `projects/`, and a search box for table and column names. Use the existing run dashboard pattern for the project list. | The catalog shows tables from several projects, search finds a column, and a project that fails to load shows a clear error. |
-| 4 | SQL editor views and charts | 3 to 5 days | Save a query result as a chart or table view, as Flowfile does with dashboards. Start with a saved result table; charts can follow. | A saved view reloads from its query, and a chart shows counts or totals. Tests and docs cover it. |
+| Order | Item | Size | How it fits | Done when | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Saved catalog tables and versions | 3 to 5 days | Add **Save to catalog** (or catalog on Run) for an export or SQL result. Store a Parquet copy and metadata in the project folder or `.pymorph_data`, with row count, columns, source step, and last run time. The catalog then shows saved tables beside live step tables. | A saved table stays after reload, a second save keeps a version, and the catalog lists both. Tests and docs cover it. | Done (28 December 2026): **Save to catalog** on live step tables and SQL results, Parquet copies and metadata in `.pymorph_data/catalog`, versions kept on each save, saved tables beside live tables with a version picker, `POST /api/catalog/save`. **Remove version** and **Remove saved table** with a confirm delete copies, through `POST /api/catalog/delete`. Unit, route, browser, and docs tests cover it. |
+| 2 | SQL editor extras | 1 to 2 days | Keep recent queries in the browser, copy results as CSV, and add **Use as SQL step** when the query only uses `input` (the previous step). | Queries survive closing the modal, Copy CSV works, and the step adds with the query filled in. Tests cover it. | Open |
+| 3 | Catalog across projects and search | 2 to 3 days | Add a catalog scope choice for saved projects in `projects/`, and a search box for table and column names. Use the existing run dashboard pattern for the project list. | The catalog shows tables from several projects, search finds a column, and a project that fails to load shows a clear error. | Open |
+| 4 | SQL editor views and charts | 3 to 5 days | Save a query result as a chart or table view, as Flowfile does with dashboards. Start with a saved result table; charts can follow. | A saved view reloads from its query, and a chart shows counts or totals. Tests and docs cover it. | Open |
 
 Not planned for now: a canvas graph with branches (PyMorph stays a step list), a Python notebook, and publishing flows as HTTP endpoints. Revisit these after the items above.
 
@@ -194,6 +195,7 @@ Not planned for now: a canvas graph with branches (PyMorph stays a step list), a
 - Airtable read connector with personal access token.
 - MIT License (`LICENSE`, package metadata, build data, README).
 - Data catalog (`POST /api/catalog`, **Catalog** screen) and SQL editor (`POST /api/sql`, **SQL** screen) over the project step tables.
+- Saved catalog tables and versions (phase 1 of the Flowfile-inspired roadmap): **Save to catalog** for step tables and SQL results, Parquet copies and metadata in `.pymorph_data/catalog`, a version kept on each save, saved tables listed beside live tables with a version picker, `POST /api/catalog/save`, and **Remove version** / **Remove saved table** with a confirm through `POST /api/catalog/delete`.
 - Version 0.6.0, changelog, README, tutorial, tutorial projects, and manual check guides.
 - New tests: `tests/test_airtable.py`, `tests/test_shared_api.py`, `tests/test_cli_connections.py`, and new cases in `tests/test_google_connectors.py`.
 - Tutorial screenshots and clips refreshed for 0.6.0: 11 walkthrough screenshots, 8 new connection screenshots, clips 01 to 05 re-recorded, new `06_api_connections.mp4`, and tutorial text updated.

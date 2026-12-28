@@ -5749,6 +5749,8 @@ function catalogExportText(entry) {
 
 function catalogDetailHtml(entry, allEntries) {
   const names = catalogNamesMap(allEntries);
+  const canSave = Boolean(state.path);
+  const saving = Boolean(catalogUI && catalogUI.saving);
   const namePills = (ids) => {
     const list = Array.isArray(ids) ? ids : [];
     if (!list.length) return '<span class="field-hint">None</span>';
@@ -5772,7 +5774,10 @@ function catalogDetailHtml(entry, allEntries) {
       </div>
       <div class="catalog-detail-actions">
         <button type="button" class="btn btn-secondary btn-compact" id="catalogGoStepBtn">${icon('columns', 14)} Open step</button>
-        ${entry.col_count > 0 ? `<button type="button" class="btn btn-primary btn-compact" id="catalogQueryBtn" data-query-table="${esc(entry.sql_name)}">${icon('code', 14)} Query in SQL editor</button>` : ''}
+        ${canSave
+          ? `<button type="button" class="btn btn-primary btn-compact" id="catalogSaveBtn" data-save-step="${esc(entry.step_id)}" ${saving ? 'disabled' : ''}>${icon('save', 14)} ${saving ? 'Saving…' : 'Save to catalog'}</button>`
+          : `<button type="button" class="btn btn-primary btn-compact" id="catalogSaveBtn" disabled title="Save the project file before you save a catalog table.">${icon('save', 14)} Save to catalog</button>`}
+        ${entry.col_count > 0 ? `<button type="button" class="btn btn-secondary btn-compact" id="catalogQueryBtn" data-query-table="${esc(entry.sql_name)}">${icon('code', 14)} Query in SQL editor</button>` : ''}
       </div>
     </div>
     <p class="catalog-sqlname">SQL table name: <code>${esc(entry.sql_name)}</code></p>
@@ -5796,39 +5801,115 @@ function catalogDetailHtml(entry, allEntries) {
   </div>`;
 }
 
+function catalogSavedDetailHtml(item) {
+  const versions = Array.isArray(item.versions) ? item.versions : [];
+  const wanted = catalogUI ? Number(catalogUI.selectedVersion || 0) : 0;
+  const selectedVersion = versions.find((version) => Number(version.version) === wanted) || versions[0] || null;
+  if (!selectedVersion) return '<div class="catalog-detail"><p class="field-hint">This saved table has no versions.</p></div>';
+  const deleting = Boolean(catalogUI && catalogUI.deleting);
+  const rows = Array.isArray(selectedVersion.rows) ? selectedVersion.rows : [];
+  const columns = Array.isArray(selectedVersion.columns) ? selectedVersion.columns : [];
+  const previewNote = selectedVersion.row_count > rows.length
+    ? `First ${formatInt(rows.length)} of ${plural(selectedVersion.row_count, 'row', 'rows')}`
+    : `All ${plural(selectedVersion.row_count, 'row', 'rows')}`;
+  const source = selectedVersion.source && typeof selectedVersion.source === 'object' ? selectedVersion.source : {};
+  const sourceHtml = source.kind === 'sql'
+    ? `<div class="catalog-lineage-row"><span class="catalog-lineage-label">Query</span><span class="catalog-lineage-items"><code class="catalog-query">${esc(source.query || '')}</code></span></div>`
+    : `<div class="catalog-lineage-row"><span class="catalog-lineage-label">Source</span><span class="catalog-lineage-items"><span class="catalog-pill">Step: ${esc(source.label || source.step_id || 'Unknown step')}</span>${source.step_id ? `<span class="catalog-pill">${esc(source.step_id)}</span>` : ''}</span></div>`;
+  const versionOptions = versions.map((version) => `<option value="${Number(version.version)}" ${Number(version.version) === Number(selectedVersion.version) ? 'selected' : ''}>Version ${formatInt(version.version)}${Number(version.version) === Number(item.latest_version) ? ' (latest)' : ''} · ${plural(version.row_count, 'row', 'rows')} · ${esc(formatRunTime(version.saved_at))}</option>`).join('');
+  return `<div class="catalog-detail">
+    <div class="catalog-detail-head">
+      <div class="catalog-detail-title">
+        <h4>${esc(item.name)}</h4>
+        <div class="catalog-meta">
+          <span class="catalog-badge saved">Saved table</span>
+          <span class="catalog-badge">Version ${formatInt(selectedVersion.version)} of ${formatInt(item.version_count)}</span>
+          <span class="catalog-badge">${plural(selectedVersion.row_count, 'row', 'rows')} · ${plural(columns.length, 'column', 'columns')}</span>
+          <span class="catalog-badge">${esc(formatRunTime(selectedVersion.saved_at))}</span>
+        </div>
+      </div>
+      <div class="catalog-detail-actions">
+        ${Number(item.version_count) > 1 ? `<button type="button" class="btn btn-secondary btn-compact" id="catalogDeleteVersionBtn" data-delete-table="${esc(item.sql_name)}" data-delete-version="${Number(selectedVersion.version)}" ${deleting ? 'disabled' : ''}>${icon('trash', 14)} ${deleting ? 'Removing…' : 'Remove version'}</button>` : ''}
+        <button type="button" class="btn btn-danger btn-compact" id="catalogDeleteTableBtn" data-delete-table="${esc(item.sql_name)}" ${deleting ? 'disabled' : ''}>${icon('trash', 14)} ${deleting ? 'Removing…' : 'Remove saved table'}</button>
+      </div>
+    </div>
+    <p class="catalog-sqlname">SQL table name: <code>${esc(item.sql_name)}</code> · Saved copy: <code>${esc(selectedVersion.file || '')}</code></p>
+    ${selectedVersion.missing ? callout(esc(selectedVersion.error || 'The saved copy of this version is missing.'), 'warn', 'alert') : ''}
+    <div class="catalog-section">
+      <div class="catalog-section-head"><span>Versions</span><span class="field-hint">${plural(item.version_count, 'saved copy', 'saved copies')}</span></div>
+      <div class="catalog-version-row">
+        <label class="field-label" for="catalogSavedVersion">Show</label>
+        <select id="catalogSavedVersion" class="select">${versionOptions}</select>
+      </div>
+    </div>
+    <div class="catalog-section">
+      <div class="catalog-section-head"><span>Preview</span><span class="field-hint">${esc(previewNote)}</span></div>
+      ${sampleTableHtml(columns, rows, { rowNumbers: true })}
+    </div>
+    <div class="catalog-section">
+      <div class="catalog-section-head"><span>Columns</span><span class="field-hint">${plural(columns.length, 'column', 'columns')}</span></div>
+      ${catalogStatsHtml(selectedVersion)}
+    </div>
+    <div class="catalog-section">
+      <div class="catalog-section-head"><span>Source</span></div>
+      <div class="catalog-lineage">${sourceHtml}</div>
+    </div>
+  </div>`;
+}
+
 function catalogModalHtml() {
   const ui = catalogUI || {};
   const entries = Array.isArray(ui.entries) ? ui.entries : [];
+  const saved = Array.isArray(ui.saved) ? ui.saved : [];
   const errors = Array.isArray(ui.errors) ? ui.errors : [];
   let body = '';
   if (ui.loading) {
     body = '<div class="loading-pane"><span class="big-spinner"></span><span>Reading project tables…</span></div>';
   } else if (ui.error) {
     body = callout(esc(ui.error), 'warn', 'alert');
-  } else if (!entries.length) {
-    body = `<div class="dashboard-empty"><p><strong>No tables yet.</strong></p><p class="field-hint">Add and run at least one step. Every step output appears here with preview rows, columns, and lineage.</p></div>`;
+  } else if (!entries.length && !saved.length) {
+    body = `<div class="dashboard-empty"><p><strong>No tables yet.</strong></p><p class="field-hint">Add and run at least one step. Every step output appears here with preview rows, columns, and lineage. You can also save a SQL result from the SQL editor.</p></div>`;
   } else {
-    const selected = entries.find((entry) => entry.step_id === ui.selectedStepId) || entries[entries.length - 1];
+    const selectedSaved = saved.find((item) => item.sql_name === ui.selectedSaved) || null;
+    const selected = selectedSaved ? null : (entries.find((entry) => entry.step_id === ui.selectedStepId) || entries[entries.length - 1] || null);
     const errorTitle = errors.length === 1 ? '1 step has an error' : `${errors.length} steps have errors`;
     const errorNote = errors.length
       ? callout(`<strong>${errorTitle} and ${errors.length === 1 ? 'is' : 'are'} not in the catalog yet.</strong> Fix ${errors.length === 1 ? 'it' : 'them'} and refresh.${errors.map((item) => `<span class="catalog-error-line"><strong>${esc(item.name || 'Step')}</strong>: ${esc(item.error || 'This step failed.')}</span>`).join('')}`, 'warn', 'alert')
       : '';
-    const items = entries.map((entry) => `<button type="button" class="catalog-item ${entry.step_id === selected.step_id ? 'is-selected' : ''}" data-catalog-step="${esc(entry.step_id)}" aria-pressed="${entry.step_id === selected.step_id ? 'true' : 'false'}">
+    const notice = ui.notice ? callout(ui.notice, 'info', 'check') : '';
+    const saveError = ui.saveError ? callout(esc(ui.saveError), 'warn', 'alert') : '';
+    const items = entries.map((entry) => `<button type="button" class="catalog-item ${selected && entry.step_id === selected.step_id ? 'is-selected' : ''}" data-catalog-step="${esc(entry.step_id)}" aria-pressed="${selected && entry.step_id === selected.step_id ? 'true' : 'false'}">
       <span class="catalog-item-name">${esc(entry.name)}</span>
       <span class="catalog-item-sql">${esc(entry.sql_name)}</span>
       <span class="catalog-item-meta">${plural(entry.row_count, 'row', 'rows')} · ${plural(entry.col_count, 'column', 'columns')}</span>
     </button>`).join('');
-    body = `${errorNote}<div class="catalog-summary">${plural(entries.length, 'table', 'tables')} from ${plural(ui.stepCount || (state.project ? state.project.steps.length : entries.length), 'step', 'steps')} · ${esc(formatDuration(ui.duration || 0))}</div>
+    const savedItems = saved.map((item) => `<button type="button" class="catalog-item-saved ${selectedSaved && selectedSaved.sql_name === item.sql_name ? 'is-selected' : ''}" data-catalog-saved="${esc(item.sql_name)}" aria-pressed="${selectedSaved && selectedSaved.sql_name === item.sql_name ? 'true' : 'false'}">
+      <span class="catalog-item-name">${esc(item.name)}</span>
+      <span class="catalog-item-sql">${esc(item.sql_name)}</span>
+      <span class="catalog-item-meta">v${formatInt(item.latest_version)} · ${plural(item.row_count, 'row', 'rows')} · ${plural(item.col_count, 'column', 'columns')}</span>
+    </button>`).join('');
+    const liveList = entries.length ? items : '<p class="field-hint catalog-saved-empty">No live step tables.</p>';
+    const savedList = saved.length ? savedItems : '<p class="field-hint catalog-saved-empty">No saved tables yet. Open a live table and click Save to catalog.</p>';
+    const detail = selectedSaved
+      ? catalogSavedDetailHtml(selectedSaved)
+      : selected
+        ? catalogDetailHtml(selected, entries)
+        : '<div class="catalog-detail"><p class="field-hint">Pick a table to see its rows and columns.</p></div>';
+    body = `${errorNote}${notice}${saveError}<div class="catalog-summary">${plural(entries.length, 'live table', 'live tables')} from ${plural(ui.stepCount || (state.project ? state.project.steps.length : entries.length), 'step', 'steps')} · ${plural(saved.length, 'saved table', 'saved tables')} · ${esc(formatDuration(ui.duration || 0))}</div>
       <div class="catalog-layout">
         <aside class="catalog-side" aria-label="Catalog tables">
-          <div class="data-pane-label">TABLES <span class="count-badge">${formatInt(entries.length)}</span></div>
-          <div class="catalog-list">${items}</div>
+          <div class="catalog-list">
+            <div class="data-pane-label">LIVE TABLES <span class="count-badge">${formatInt(entries.length)}</span></div>
+            ${liveList}
+            <div class="data-pane-label catalog-group-label">SAVED TABLES <span class="count-badge">${formatInt(saved.length)}</span></div>
+            ${savedList}
+          </div>
         </aside>
-        <section class="catalog-main" aria-label="Table details">${catalogDetailHtml(selected, entries)}</section>
+        <section class="catalog-main" aria-label="Table details">${detail}</section>
       </div>`;
   }
   return `<div class="modal-backdrop"><div class="modal modal-xl catalog-modal" role="dialog" aria-modal="true" aria-label="Data catalog">
-    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('table', 18)}</span><div><h3>Data catalog</h3><p>Every table this project makes, with preview rows, columns, and lineage</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
+    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('table', 18)}</span><div><h3>Data catalog</h3><p>Live step tables and saved copies, with preview rows, columns, and versions</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
     <div class="modal-body">${body}</div>
     <div class="modal-foot"><button type="button" class="btn btn-secondary btn-compact" id="catalogRefresh">${icon('refresh', 14)} Refresh</button><button type="button" class="btn btn-ghost" id="catalogClose">Close</button></div>
   </div></div>`;
@@ -5839,16 +5920,53 @@ function bindCatalogModal() {
   if (refresh) refresh.addEventListener('click', async () => {
     if (!catalogUI) return;
     catalogUI.loading = true;
+    catalogUI.notice = '';
+    catalogUI.saveError = '';
     renderCatalogModal();
     await refreshCatalogModal();
   });
   $$('[data-catalog-step]').forEach((btn) => btn.addEventListener('click', () => {
     if (!catalogUI) return;
     catalogUI.selectedStepId = btn.dataset.catalogStep || '';
+    catalogUI.selectedSaved = '';
+    catalogUI.selectedVersion = 0;
+    catalogUI.notice = '';
+    catalogUI.saveError = '';
     renderCatalogModal();
     const again = document.querySelector('#modalRoot .catalog-item.is-selected');
     if (again) again.focus();
   }));
+  $$('[data-catalog-saved]').forEach((btn) => btn.addEventListener('click', () => {
+    if (!catalogUI) return;
+    catalogUI.selectedSaved = btn.dataset.catalogSaved || '';
+    catalogUI.selectedStepId = '';
+    catalogUI.selectedVersion = 0;
+    catalogUI.notice = '';
+    catalogUI.saveError = '';
+    renderCatalogModal();
+    const again = document.querySelector('#modalRoot .catalog-item-saved.is-selected');
+    if (again) again.focus();
+  }));
+  const versionSelect = $('#catalogSavedVersion');
+  if (versionSelect) versionSelect.addEventListener('change', () => {
+    if (!catalogUI) return;
+    catalogUI.selectedVersion = Number(versionSelect.value) || 0;
+    renderCatalogModal();
+    const again = $('#catalogSavedVersion');
+    if (again) again.focus();
+  });
+  const saveBtn = $('#catalogSaveBtn');
+  if (saveBtn && !saveBtn.disabled) saveBtn.addEventListener('click', () => {
+    saveCatalogStep(saveBtn.dataset.saveStep || '');
+  });
+  const deleteVersionBtn = $('#catalogDeleteVersionBtn');
+  if (deleteVersionBtn && !deleteVersionBtn.disabled) deleteVersionBtn.addEventListener('click', () => {
+    removeSavedVersion(deleteVersionBtn.dataset.deleteTable || '', Number(deleteVersionBtn.dataset.deleteVersion) || 0);
+  });
+  const deleteTableBtn = $('#catalogDeleteTableBtn');
+  if (deleteTableBtn && !deleteTableBtn.disabled) deleteTableBtn.addEventListener('click', () => {
+    removeSavedTable(deleteTableBtn.dataset.deleteTable || '');
+  });
   const queryBtn = $('#catalogQueryBtn');
   if (queryBtn) queryBtn.addEventListener('click', () => {
     const tableName = queryBtn.dataset.queryTable || '';
@@ -5866,6 +5984,118 @@ function bindCatalogModal() {
   if (close) close.addEventListener('click', () => cancelModal());
 }
 
+async function saveCatalogStep(stepId) {
+  if (!catalogUI || catalogUI.saving || !stepId) return;
+  catalogUI.saving = true;
+  catalogUI.notice = '';
+  catalogUI.saveError = '';
+  renderCatalogModal();
+  try {
+    const data = await postJson('/api/catalog/save', { ...projectRequestBase(), source: { kind: 'step', step_id: stepId }, preview_rows: 10 });
+    if (!catalogUI) return;
+    catalogUI.saving = false;
+    catalogUI.saved = Array.isArray(data.saved) ? data.saved : catalogUI.saved;
+    const entry = data.entry || {};
+    if (entry.sql_name) {
+      catalogUI.selectedSaved = entry.sql_name;
+      catalogUI.selectedStepId = '';
+      catalogUI.selectedVersion = Number(data.version) || 0;
+      catalogUI.notice = `${data.created ? 'Saved' : 'Saved a new version of'} <code>${esc(entry.sql_name)}</code> as version ${formatInt(data.version)}.`;
+    }
+    renderCatalogModal();
+    toast(`Saved ${entry.sql_name || 'table'} as version ${formatInt(data.version)}.`, 'success', 3600);
+  } catch (error) {
+    if (!catalogUI) return;
+    catalogUI.saving = false;
+    catalogUI.saveError = error.message || String(error);
+    renderCatalogModal();
+  }
+}
+
+async function removeSavedVersion(sqlName, version) {
+  if (!catalogUI || catalogUI.deleting || !sqlName || !version) return;
+  const item = catalogUI.saved.find((entry) => entry.sql_name === sqlName);
+  const name = item ? item.name : sqlName;
+  const remaining = Math.max(0, (item ? Number(item.version_count) || 0 : 0) - 1);
+  const tail = remaining
+    ? ` ${plural(remaining, 'other saved copy stays', 'other saved copies stay')}.`
+    : ' This is the last version, so the saved table is removed too.';
+  const ok = await confirmDialog({
+    title: `Remove version ${formatInt(version)}?`,
+    message: `Remove version ${formatInt(version)} of the saved table “${name}” (${sqlName})? Its Parquet copy is deleted from .pymorph_data/catalog.${tail}`,
+    confirmLabel: 'Remove version',
+    danger: true,
+  });
+  if (!catalogUI) return;
+  if (!ok) { renderCatalogModal(); return; }
+  catalogUI.deleting = true;
+  catalogUI.notice = '';
+  catalogUI.saveError = '';
+  renderCatalogModal();
+  try {
+    const data = await postJson('/api/catalog/delete', { ...projectRequestBase(), sql_name: sqlName, version, preview_rows: 10 });
+    if (!catalogUI) return;
+    catalogUI.deleting = false;
+    catalogUI.saved = Array.isArray(data.saved) ? data.saved : [];
+    if (data.entry) {
+      catalogUI.selectedSaved = sqlName;
+      catalogUI.selectedStepId = '';
+      catalogUI.selectedVersion = Number(data.entry.latest_version) || 0;
+      catalogUI.notice = `Removed version ${formatInt(version)} of <code>${esc(sqlName)}</code>.`;
+    } else {
+      catalogUI.selectedSaved = '';
+      catalogUI.selectedVersion = 0;
+      const last = catalogUI.entries.length ? catalogUI.entries[catalogUI.entries.length - 1] : null;
+      catalogUI.selectedStepId = last ? last.step_id : '';
+      catalogUI.notice = `Removed version ${formatInt(version)} of <code>${esc(sqlName)}</code>. No versions remain, so the saved table is removed.`;
+    }
+    renderCatalogModal();
+    toast(`Removed version ${formatInt(version)} of ${sqlName}.`, 'success', 3600);
+  } catch (error) {
+    if (!catalogUI) return;
+    catalogUI.deleting = false;
+    catalogUI.saveError = error.message || String(error);
+    renderCatalogModal();
+  }
+}
+
+async function removeSavedTable(sqlName) {
+  if (!catalogUI || catalogUI.deleting || !sqlName) return;
+  const item = catalogUI.saved.find((entry) => entry.sql_name === sqlName);
+  const name = item ? item.name : sqlName;
+  const copies = Math.max(1, item ? Number(item.version_count) || 1 : 1);
+  const ok = await confirmDialog({
+    title: 'Remove saved table?',
+    message: `Remove the saved table “${name}” (${sqlName}) and ${plural(copies, 'saved copy', 'saved copies')}? The Parquet files are deleted from .pymorph_data/catalog. Live step tables stay.`,
+    confirmLabel: 'Remove saved table',
+    danger: true,
+  });
+  if (!catalogUI) return;
+  if (!ok) { renderCatalogModal(); return; }
+  catalogUI.deleting = true;
+  catalogUI.notice = '';
+  catalogUI.saveError = '';
+  renderCatalogModal();
+  try {
+    const data = await postJson('/api/catalog/delete', { ...projectRequestBase(), sql_name: sqlName, preview_rows: 10 });
+    if (!catalogUI) return;
+    catalogUI.deleting = false;
+    catalogUI.saved = Array.isArray(data.saved) ? data.saved : [];
+    catalogUI.selectedSaved = '';
+    catalogUI.selectedVersion = 0;
+    const last = catalogUI.entries.length ? catalogUI.entries[catalogUI.entries.length - 1] : null;
+    catalogUI.selectedStepId = last ? last.step_id : '';
+    catalogUI.notice = `Removed the saved table <code>${esc(sqlName)}</code> and ${plural(copies, 'saved copy', 'saved copies')}.`;
+    renderCatalogModal();
+    toast(`Removed saved table ${sqlName}.`, 'success', 3600);
+  } catch (error) {
+    if (!catalogUI) return;
+    catalogUI.deleting = false;
+    catalogUI.saveError = error.message || String(error);
+    renderCatalogModal();
+  }
+}
+
 function renderCatalogModal() {
   if (!catalogUI) return;
   const root = $('#modalRoot');
@@ -5876,10 +6106,11 @@ function renderCatalogModal() {
   bindCatalogModal();
   enhanceAccessibility(root);
   if (document.activeElement === lastModalFocus || !document.activeElement || !root.contains(document.activeElement)) focusModal();
-  const selectedItem = root.querySelector('.catalog-item.is-selected');
+  const selectedItem = root.querySelector('.catalog-item.is-selected, .catalog-item-saved.is-selected');
   if (selectedItem) {
     const active = document.activeElement;
-    if (active && active.classList && active.classList.contains('catalog-item') && active !== selectedItem) selectedItem.focus();
+    const activeIsItem = active && active.classList && (active.classList.contains('catalog-item') || active.classList.contains('catalog-item-saved'));
+    if (activeIsItem && active !== selectedItem) selectedItem.focus();
     if (typeof selectedItem.scrollIntoView === 'function') selectedItem.scrollIntoView({ block: 'nearest' });
   }
 }
@@ -5890,9 +6121,14 @@ async function refreshCatalogModal() {
     if (!catalogUI) return;
     catalogUI.entries = Array.isArray(data.entries) ? data.entries : [];
     catalogUI.errors = Array.isArray(data.errors) ? data.errors : [];
+    catalogUI.saved = Array.isArray(data.saved) ? data.saved : [];
     catalogUI.duration = data.duration_ms || 0;
     catalogUI.stepCount = data.step_count || 0;
-    if (!catalogUI.entries.some((entry) => entry.step_id === catalogUI.selectedStepId)) {
+    if (catalogUI.selectedSaved && !catalogUI.saved.some((item) => item.sql_name === catalogUI.selectedSaved)) {
+      catalogUI.selectedSaved = '';
+      catalogUI.selectedVersion = 0;
+    }
+    if (!catalogUI.selectedSaved && !catalogUI.entries.some((entry) => entry.step_id === catalogUI.selectedStepId)) {
       catalogUI.selectedStepId = catalogUI.entries.length ? catalogUI.entries[catalogUI.entries.length - 1].step_id : '';
     }
     catalogUI.error = '';
@@ -5906,7 +6142,7 @@ async function refreshCatalogModal() {
 
 async function openCatalogModal() {
   if (!state.project) return;
-  catalogUI = { entries: [], errors: [], loading: true, error: '', selectedStepId: '', duration: 0, stepCount: 0 };
+  catalogUI = { entries: [], saved: [], errors: [], loading: true, error: '', selectedStepId: '', selectedSaved: '', selectedVersion: 0, duration: 0, stepCount: 0, notice: '', saveError: '', saving: false, deleting: false };
   renderCatalogModal();
   await refreshCatalogModal();
 }
@@ -5934,15 +6170,26 @@ function sqlEditorHtml() {
     const countText = result.truncated
       ? `Showing the first ${formatInt(returned)} rows (limit ${formatInt(result.max_rows || 500)})`
       : `${plural(returned, 'row', 'rows')} returned`;
-    resultHtml = `<div class="sql-result-head"><span>${esc(countText)}</span><span>${esc(formatDuration(result.duration_ms || 0))}</span></div>${sampleTableHtml(result.columns, rows, { rowNumbers: true })}`;
-    if (result.truncated) resultHtml += '<p class="field-hint">Add a WHERE clause or a LIMIT to narrow the result.</p>';
+    const noticeHtml = ui.notice ? callout(ui.notice, 'info', 'check') : '';
+    const saveErrorHtml = ui.saveError ? callout(esc(ui.saveError), 'warn', 'alert') : '';
+    let saveRow = '';
+    if (Array.isArray(result.columns) && result.columns.length) {
+      const saveName = ui.saveName == null ? 'query_result' : ui.saveName;
+      saveRow = `<div class="sql-save-row">
+        <label class="field-label" for="sqlSaveName">Save result as</label>
+        <input type="text" id="sqlSaveName" class="text-input sql-save-name" maxlength="60" spellcheck="false" autocomplete="off" value="${esc(saveName)}" placeholder="Table name">
+        <button type="button" class="btn btn-secondary btn-compact" id="sqlSaveBtn" ${ui.saving ? 'disabled' : ''}>${icon('save', 14)} ${ui.saving ? 'Saving…' : 'Save to catalog'}</button>
+      </div>`;
+    }
+    resultHtml = `${noticeHtml}${saveErrorHtml}<div class="sql-result-head"><span>${esc(countText)}</span><span>${esc(formatDuration(result.duration_ms || 0))}</span></div>${saveRow}${sampleTableHtml(result.columns, rows, { rowNumbers: true })}`;
+    if (result.truncated) resultHtml += '<p class="field-hint">Add a WHERE clause or a LIMIT to narrow the result. Saving to the catalog saves the full query result.</p>';
   } else if (ui.loading) {
     resultHtml = '<div class="loading-pane"><span class="big-spinner"></span><span>Reading project tables…</span></div>';
   } else {
     resultHtml = `<div class="state-pane compact"><span class="state-icon">${icon('code', 22)}</span><h3>Write a query and press Run query</h3><p>Every step output is a table. Click a table on the left to add its name, then run the SELECT.</p></div>`;
   }
   return `<div class="modal-backdrop"><div class="modal modal-xl sql-modal" role="dialog" aria-modal="true" aria-label="SQL editor">
-    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('code', 18)}</span><div><h3>SQL editor</h3><p>Query the tables from this project with DuckDB. SELECT only. Nothing is written.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
+    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('code', 18)}</span><div><h3>SQL editor</h3><p>Query the tables from this project with DuckDB. SELECT only. Save a result to keep a copy in the catalog.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
     <div class="modal-body">
       <div class="sql-layout">
         <aside class="sql-side" aria-label="Tables in this project">
@@ -5997,6 +6244,8 @@ async function runSqlEditor() {
   }
   sqlUI.running = true;
   sqlUI.error = '';
+  sqlUI.notice = '';
+  sqlUI.saveError = '';
   renderSqlEditorModal();
   try {
     const data = await postJson('/api/sql', { ...projectRequestBase(), sql: query, max_rows: 500 });
@@ -6030,9 +6279,40 @@ function bindSqlEditorModal() {
   }
   const runBtn = $('#sqlRunBtn');
   if (runBtn) runBtn.addEventListener('click', runSqlEditor);
+  const saveNameInput = $('#sqlSaveName');
+  if (saveNameInput) saveNameInput.addEventListener('input', () => { if (sqlUI) sqlUI.saveName = saveNameInput.value; });
+  const saveBtn = $('#sqlSaveBtn');
+  if (saveBtn) saveBtn.addEventListener('click', saveSqlResultToCatalog);
   $$('[data-sql-table]').forEach((btn) => btn.addEventListener('click', () => insertSqlTableName(btn.dataset.sqlTable || '')));
   const close = $('#sqlClose');
   if (close) close.addEventListener('click', () => cancelModal());
+}
+
+async function saveSqlResultToCatalog() {
+  if (!sqlUI || sqlUI.saving || !sqlUI.result) return;
+  const nameEl = $('#sqlSaveName');
+  if (nameEl) sqlUI.saveName = nameEl.value;
+  const name = String(sqlUI.saveName || '').trim();
+  const query = sqlUI.result.sql || sqlUI.sql || '';
+  sqlUI.saving = true;
+  sqlUI.saveError = '';
+  sqlUI.notice = '';
+  renderSqlEditorModal();
+  try {
+    const data = await postJson('/api/catalog/save', { ...projectRequestBase(), source: { kind: 'sql', sql: query }, name, preview_rows: 10 });
+    if (!sqlUI) return;
+    sqlUI.saving = false;
+    const entry = data.entry || {};
+    sqlUI.saveName = name || entry.name || 'SQL result';
+    sqlUI.notice = `Saved to the catalog as <code>${esc(entry.sql_name || '')}</code>, version ${formatInt(data.version || 1)}. Open Catalog to see it next to the live tables.`;
+    renderSqlEditorModal();
+    toast(`Saved ${entry.sql_name || 'result'} as version ${formatInt(data.version || 1)}.`, 'success', 3600);
+  } catch (error) {
+    if (!sqlUI) return;
+    sqlUI.saving = false;
+    sqlUI.saveError = error.message || String(error);
+    renderSqlEditorModal();
+  }
 }
 
 function renderSqlEditorModal() {
@@ -6067,7 +6347,7 @@ async function refreshSqlEditorTables() {
 
 async function openSqlEditor(prefill = '') {
   if (!state.project) return;
-  sqlUI = { tables: [], sql: typeof prefill === 'string' ? prefill : '', result: null, error: '', loading: true, running: false };
+  sqlUI = { tables: [], sql: typeof prefill === 'string' ? prefill : '', result: null, error: '', loading: true, running: false, saveName: 'query_result', notice: '', saveError: '', saving: false };
   renderSqlEditorModal();
   await refreshSqlEditorTables();
 }

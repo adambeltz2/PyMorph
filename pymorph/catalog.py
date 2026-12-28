@@ -2,6 +2,9 @@
 
 The catalog lists the tables a project produces. Each step output gets a
 stable SQL name from the step name, plus columns, a preview, and lineage.
+The catalog can also save a step table or a SQL result as a Parquet copy
+under ``.pymorph_data/catalog``. Each save adds a version, so a table
+stays after a reload and older copies remain.
 
 The SQL editor runs one SELECT over those tables in DuckDB. Nothing is
 written: exports stay off, and external access is turned off, so a query
@@ -10,18 +13,28 @@ cannot read files or reach the network.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import re
+import shutil
+import tempfile
 import time
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from .databases import _ensure_duckdb_select, _require_duckdb, _rows_to_table, _statement_error_hint
 from .projects import DEFAULT_STEP_NAMES
-from .runner import SOURCE_LIKE_STEPS, run_project
+from .runner import SOURCE_LIKE_STEPS, column_stats, run_project
+from .runtime import data_dir
+from .sources import _require_pyarrow, _write_parquet_file
 from .sqlstep import register_duckdb_table
 from .table import StepError, Table, json_safe
 
 SQL_EDITOR_MAX_ROWS = 500
 CATALOG_MAX_PREVIEW_ROWS = 50
+SAVED_NAME_MAX = 60
 
 
 def _sql_editor_message(message: str) -> str:
@@ -203,11 +216,14 @@ def build_catalog(
                 "written": bool(result.get("exported")),
             }
         entries.append(entry)
+    saved = list_saved_tables(project_path, preview_rows=limit)
     return {
         "ok": bool(run.get("ok")),
         "project": str(project.get("name") or ""),
         "entries": entries,
         "errors": errors,
+        "saved": saved,
+        "saved_count": len(saved),
         "table_count": len(entries),
         "step_count": len(steps),
         "error_count": int(run.get("error_count") or 0),
@@ -217,25 +233,440 @@ def build_catalog(
     }
 
 
-def run_catalog_sql(
+# ---------------------------------------------------------------------------
+# Saved catalog tables and versions
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _valid_table_key(key: str) -> bool:
+    return bool(key) and re.fullmatch(r"[a-z0-9_]+", key) is not None
+
+
+def _saved_folder(folder: Any = None) -> Path:
+    return Path(folder or data_dir()) / "catalog"
+
+
+def _resolved_project_path(project_path: str | None) -> str:
+    text = str(project_path or "").strip()
+    if not text:
+        return ""
+    return str(Path(text).expanduser().resolve())
+
+
+def _saved_project_dir(project_path: str, folder: Any = None) -> Path:
+    key = hashlib.sha1(project_path.encode("utf-8")).hexdigest()[:16]
+    return _saved_folder(folder) / key
+
+
+def _saved_meta_file(project_path: str, folder: Any = None) -> Path:
+    return _saved_project_dir(project_path, folder) / "catalog.json"
+
+
+def _version_file(project_path: str, sql_name: str, version: int, folder: Any = None) -> Path:
+    return _saved_project_dir(project_path, folder) / sql_name / f"v{version}.parquet"
+
+
+def _read_saved_meta(project_path: str, folder: Any = None) -> dict[str, Any]:
+    """Read the saved catalog metadata for one project. A bad file counts as empty."""
+    path = _saved_meta_file(project_path, folder)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return {"project": project_path, "tables": []}
+    tables = raw.get("tables") if isinstance(raw, dict) else None
+    clean: list[dict[str, Any]] = []
+    for item in tables if isinstance(tables, list) else []:
+        if not isinstance(item, dict):
+            continue
+        sql_name = str(item.get("sql_name") or "").strip()
+        if not _valid_table_key(sql_name):
+            continue
+        versions: list[dict[str, Any]] = []
+        for version in item.get("versions") if isinstance(item.get("versions"), list) else []:
+            if not isinstance(version, dict):
+                continue
+            try:
+                number = int(version.get("version") or 0)
+            except (TypeError, ValueError):
+                continue
+            if number < 1:
+                continue
+            columns = [str(name) for name in (version.get("columns") or []) if isinstance(name, str)]
+            stats = [entry for entry in (version.get("column_stats") or []) if isinstance(entry, dict)]
+            source = version.get("source") if isinstance(version.get("source"), dict) else {}
+            try:
+                row_count = int(version.get("row_count") or 0)
+            except (TypeError, ValueError):
+                row_count = 0
+            try:
+                size_bytes = int(version.get("size_bytes") or 0)
+            except (TypeError, ValueError):
+                size_bytes = 0
+            versions.append(
+                {
+                    "version": number,
+                    "saved_at": str(version.get("saved_at") or ""),
+                    "row_count": row_count,
+                    "columns": columns,
+                    "column_stats": stats,
+                    "source": dict(source),
+                    "size_bytes": size_bytes,
+                    "file": f"{sql_name}/v{number}.parquet",
+                }
+            )
+        if not versions:
+            continue
+        versions.sort(key=lambda entry: entry["version"], reverse=True)
+        clean.append(
+            {
+                "sql_name": sql_name,
+                "name": str(item.get("name") or sql_name),
+                "created_at": str(item.get("created_at") or ""),
+                "updated_at": str(item.get("updated_at") or ""),
+                "versions": versions,
+            }
+        )
+    return {"project": project_path, "tables": clean}
+
+
+def _write_saved_meta(project_path: str, meta: dict[str, Any], folder: Any = None) -> None:
+    path = _saved_meta_file(project_path, folder)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".catalog-", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(meta, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _parquet_preview(path: Path, limit: int) -> list[list[Any]]:
+    """Return up to ``limit`` rows from a saved Parquet copy."""
+    _pa, pq = _require_pyarrow()
+    if not path.is_file():
+        raise StepError("The saved copy of this version is missing.")
+    try:
+        handle = pq.ParquetFile(str(path))
+        names = list(handle.schema_arrow.names)
+        batch = next(handle.iter_batches(batch_size=limit), None)
+        raw_rows = batch.to_pylist() if batch is not None else []
+    except Exception as exc:
+        raise StepError(f"Could not read the saved copy: {exc}") from None
+    return [[json_safe(row.get(name)) for name in names] for row in raw_rows[:limit]]
+
+
+def list_saved_tables(
+    project_path: str | None, *, preview_rows: int = 10, folder: Any = None
+) -> list[dict[str, Any]]:
+    """Return saved catalog tables for a project with versions and previews.
+
+    The newest version is first and comes with its preview rows. A version
+    whose Parquet file is missing stays in the list with ``missing: true``
+    and an error message, so the user can see that the copy is gone.
+    """
+    resolved = _resolved_project_path(project_path)
+    if not resolved:
+        return []
+    limit = max(1, min(int(preview_rows or 10), CATALOG_MAX_PREVIEW_ROWS))
+    meta = _read_saved_meta(resolved, folder)
+    entries: list[dict[str, Any]] = []
+    for table in meta["tables"]:
+        out_versions: list[dict[str, Any]] = []
+        for version in table["versions"]:
+            path = _version_file(resolved, table["sql_name"], version["version"], folder)
+            row = dict(version)
+            row["col_count"] = len(version["columns"])
+            if path.is_file():
+                try:
+                    row["rows"] = _parquet_preview(path, limit)
+                    row["missing"] = False
+                except StepError as exc:
+                    row["rows"] = []
+                    row["missing"] = True
+                    row["error"] = str(exc)
+            else:
+                row["rows"] = []
+                row["missing"] = True
+                row["error"] = "The saved copy of this version is missing."
+            out_versions.append(row)
+        latest = out_versions[0]
+        entries.append(
+            {
+                "sql_name": table["sql_name"],
+                "name": table["name"],
+                "source": latest["source"],
+                "created_at": table["created_at"],
+                "updated_at": table["updated_at"],
+                "latest_version": latest["version"],
+                "version_count": len(out_versions),
+                "row_count": latest["row_count"],
+                "col_count": len(latest["columns"]),
+                "columns": latest["columns"],
+                "column_stats": latest["column_stats"],
+                "rows": latest["rows"],
+                "missing": latest["missing"],
+                "error": latest.get("error"),
+                "versions": out_versions,
+            }
+        )
+    entries.sort(key=lambda item: (str(item["name"]).casefold(), item["sql_name"]))
+    return entries
+
+
+def save_catalog_table(
     project: dict[str, Any],
     base_dir: str,
-    sql: str = "",
     *,
-    params: Any = None,
+    source: dict[str, Any],
     project_path: str | None = None,
-    max_rows: int = SQL_EDITOR_MAX_ROWS,
+    params: Any = None,
+    name: str = "",
+    preview_rows: int = 10,
+    folder: Any = None,
 ) -> dict[str, Any]:
-    """Run one SELECT over the project's step tables with DuckDB.
+    """Save a step table or SQL result as a versioned Parquet snapshot.
 
-    An empty query returns the table list only. Tables come from a preview
-    run of the current project: nothing is written, and steps with errors are
-    skipped. The result has at most ``max_rows`` rows (default 500, capped at
-    2000); ``truncated`` says whether more rows were ready.
+    The copy and its metadata live in ``.pymorph_data/catalog`` under the
+    saved project path, so the table stays after the app reloads or the
+    project runs again. Saving the same SQL table name again adds a version
+    and keeps the earlier copies.
+
+    Returns ``entry`` (the saved table, newest version first), ``version``
+    (the new version number), ``created`` (true for a new table), and
+    ``saved`` (all saved tables for the project).
     """
     if not isinstance(project, dict):
         raise StepError("The project must be an object.")
-    limit = max(1, min(int(max_rows or SQL_EDITOR_MAX_ROWS), 2000))
+    resolved = _resolved_project_path(project_path)
+    if not resolved:
+        raise StepError("Save the project file before you save a catalog table.")
+    if not isinstance(source, dict):
+        raise StepError("Choose a step table or a SQL result to save.")
+    kind = str(source.get("kind") or "").strip().lower()
+    steps = _steps(project)
+    if kind == "step":
+        step_id = str(source.get("step_id") or "").strip()
+        if not step_id:
+            raise StepError("Choose a step table to save.")
+        match: tuple[int, dict[str, Any]] | None = None
+        for index, step in enumerate(steps):
+            if str(step.get("id") or "").strip() == step_id:
+                match = (index, step)
+                break
+        if match is None:
+            raise StepError("The step was not found in the project.")
+        index, step = match
+        tables: dict[str, Table] = {}
+        run = run_project(
+            project,
+            base_dir,
+            execute_exports=False,
+            preview_limit=1,
+            params=_params(params),
+            project_path=resolved,
+            collect_outputs=tables,
+        )
+        result = next(
+            (
+                item
+                for item in (run.get("results") or [])
+                if isinstance(item, dict) and str(item.get("id")) == step_id
+            ),
+            None,
+        )
+        if result is not None and result.get("status") == "error":
+            detail = str(result.get("error") or "").strip()
+            message = "This step has an error, so there is no table to save."
+            raise StepError(f"{message} {detail}".strip())
+        table = tables.get(step_id)
+        if not isinstance(table, Table) or not table.columns:
+            raise StepError("This step has no table to save. Fix any errors in the steps above it first.")
+        label = _step_label(step, index)
+        sql_name = sql_table_names(project).get(step_id) or f"step_{index + 1}"
+        source_info: dict[str, Any] = {"kind": "step", "step_id": step_id, "label": label}
+    elif kind == "sql":
+        query = str(source.get("sql") or "").strip()
+        if not query:
+            raise StepError('Enter a SQL query, such as SELECT * FROM "my_table" LIMIT 100.')
+        table, _truncated, _duration = _select_project_sql(
+            project, base_dir, query, params=params, project_path=resolved, limit=None
+        )
+        label = str(name or "").strip()[:SAVED_NAME_MAX] or "SQL result"
+        sql_name = _slug_table_name(label) or "sql_result"
+        source_info = {"kind": "sql", "query": query, "label": label}
+    else:
+        raise StepError("Choose a step table or a SQL result to save.")
+
+    columns = [str(column) for column in table.columns]
+    stats = column_stats(columns, table.rows)
+    meta = _read_saved_meta(resolved, folder)
+    existing = next((item for item in meta["tables"] if item["sql_name"] == sql_name), None)
+    created = existing is None
+    if existing is None:
+        existing = {
+            "sql_name": sql_name,
+            "name": label,
+            "created_at": "",
+            "updated_at": "",
+            "versions": [],
+        }
+        meta["tables"].append(existing)
+    version_number = max((int(item["version"]) for item in existing["versions"]), default=0) + 1
+    target = _version_file(resolved, sql_name, version_number, folder)
+    tmp_path: Path | None = None
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=f".{sql_name}-v{version_number}-", suffix=".parquet", dir=str(target.parent)
+        )
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        _write_parquet_file(columns, table.rows, tmp_path)
+        os.replace(tmp_path, target)
+        tmp_path = None
+    except StepError:
+        raise
+    except Exception as exc:
+        raise StepError(f"Could not save the catalog copy: {exc}") from None
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+    now = _now_iso()
+    existing["versions"].append(
+        {
+            "version": version_number,
+            "saved_at": now,
+            "row_count": len(table.rows),
+            "columns": columns,
+            "column_stats": stats,
+            "source": source_info,
+            "file": f"{sql_name}/v{version_number}.parquet",
+            "size_bytes": target.stat().st_size if target.exists() else 0,
+        }
+    )
+    existing["updated_at"] = now
+    if not existing["created_at"]:
+        existing["created_at"] = now
+    try:
+        _write_saved_meta(resolved, meta, folder)
+    except OSError as exc:
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        raise StepError(f"Could not update the catalog metadata: {exc}") from None
+    saved = list_saved_tables(resolved, preview_rows=preview_rows, folder=folder)
+    entry = next(item for item in saved if item["sql_name"] == sql_name)
+    return {"entry": entry, "version": version_number, "created": created, "saved": saved}
+
+
+def _remove_saved_path(path: Path) -> None:
+    """Remove one saved file or table folder, ignoring a path that is already gone."""
+    try:
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.exists():
+            path.unlink()
+    except OSError as exc:
+        raise StepError(f"Could not remove the saved copy in '{path.name}': {exc}") from None
+
+
+def delete_saved_catalog(
+    project_path: str | None,
+    sql_name: str,
+    *,
+    version: int | None = None,
+    preview_rows: int = 10,
+    folder: Any = None,
+) -> dict[str, Any]:
+    """Remove one saved catalog version, or a whole saved table with its copies.
+
+    ``version=None`` removes the table and every version. With a version
+    number, only that Parquet copy is removed; the remaining versions keep
+    their numbers, and removing the last version removes the table too.
+
+    Returns the table name, ``removed_table``, ``removed_version`` (None for
+    a whole table), ``removed_versions`` (every version number removed),
+    ``entry`` (the remaining saved table, or None), and ``saved`` (all
+    remaining saved tables for the project).
+    """
+    resolved = _resolved_project_path(project_path)
+    if not resolved:
+        raise StepError("The project has no saved file path, so it has no saved catalog tables.")
+    key = str(sql_name or "").strip()
+    if not _valid_table_key(key):
+        raise StepError("Choose a saved catalog table to remove.")
+    meta = _read_saved_meta(resolved, folder)
+    table = next((item for item in meta["tables"] if item["sql_name"] == key), None)
+    if table is None:
+        raise StepError(f"The saved catalog table '{key}' was not found.")
+    name = str(table.get("name") or key)
+    table_dir = _saved_project_dir(resolved, folder) / key
+    removed_version: int | None = None
+    removed_table = False
+    if version is None:
+        removed_versions = [int(item["version"]) for item in table["versions"]]
+        _remove_saved_path(table_dir)
+        meta["tables"] = [item for item in meta["tables"] if item["sql_name"] != key]
+        removed_table = True
+    else:
+        if isinstance(version, bool):
+            raise StepError("Choose a saved version to remove.")
+        try:
+            number = int(version)
+        except (TypeError, ValueError):
+            raise StepError("Choose a saved version to remove.") from None
+        if number < 1:
+            raise StepError("Choose a saved version to remove.")
+        match = next((item for item in table["versions"] if int(item["version"]) == number), None)
+        if match is None:
+            raise StepError(f"Version {number} was not found for the saved table '{key}'.")
+        _remove_saved_path(_version_file(resolved, key, number, folder))
+        table["versions"] = [item for item in table["versions"] if int(item["version"]) != number]
+        removed_version = number
+        removed_versions = [number]
+        if not table["versions"]:
+            _remove_saved_path(table_dir)
+            meta["tables"] = [item for item in meta["tables"] if item["sql_name"] != key]
+            removed_table = True
+    try:
+        _write_saved_meta(resolved, meta, folder)
+    except OSError as exc:
+        raise StepError(f"Could not update the catalog metadata: {exc}") from None
+    saved = list_saved_tables(resolved, preview_rows=preview_rows, folder=folder)
+    entry = None if removed_table else next((item for item in saved if item["sql_name"] == key), None)
+    return {
+        "sql_name": key,
+        "name": name,
+        "removed_table": removed_table,
+        "removed_version": removed_version,
+        "removed_versions": removed_versions,
+        "entry": entry,
+        "saved": saved,
+    }
+
+
+def _project_query_tables(
+    project: dict[str, Any],
+    base_dir: str,
+    *,
+    params: Any = None,
+    project_path: str | None = None,
+) -> tuple[list[dict[str, Any]], list[tuple[str, Table]]]:
+    """Run the project in preview mode and return the SQL table list and tables."""
     tables: dict[str, Table] = {}
     run_project(
         project,
@@ -269,21 +700,17 @@ def run_catalog_sql(
             }
         )
         ordered.append((name, table))
-    query = str(sql or "").strip()
-    payload: dict[str, Any] = {
-        "sql": query,
-        "tables": table_list,
-        "columns": [],
-        "rows": [],
-        "returned": 0,
-        "truncated": False,
-        "max_rows": limit,
-        "duration_ms": 0,
-    }
-    if not query:
-        return payload
-    if not ordered:
-        raise StepError("No tables are ready to query. Add a step that loads data first.")
+    return table_list, ordered
+
+
+def _run_select(
+    ordered: list[tuple[str, Table]], query: str, limit: int | None
+) -> tuple[Table, bool, float]:
+    """Run one SELECT over the given tables with DuckDB.
+
+    ``limit`` caps the rows returned; ``None`` returns every row, as when a
+    SQL result is saved to the catalog.
+    """
     duckdb = _require_duckdb()
     started = time.perf_counter()
     try:
@@ -309,27 +736,81 @@ def run_catalog_sql(
             if cursor.description is None:
                 raise StepError("The query did not return rows. Use a SELECT query (or WITH ... SELECT).")
             raw_columns = [column[0] for column in cursor.description]
-            fetched = cursor.fetchmany(limit + 1)
+            fetched = cursor.fetchall() if limit is None else cursor.fetchmany(limit + 1)
         except StepError:
             raise
         except duckdb.Error as exc:
             raise StepError(f"SQL error: {_statement_error_hint(str(exc))}") from None
-        truncated = len(fetched) > limit
+        truncated = limit is not None and len(fetched) > limit
         if truncated:
             fetched = fetched[:limit]
         result = _rows_to_table(raw_columns, fetched)
-        payload.update(
-            {
-                "columns": list(result.columns),
-                "rows": [[json_safe(value) for value in row] for row in result.rows],
-                "returned": len(result.rows),
-                "truncated": truncated,
-                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-            }
-        )
-        return payload
+        return result, truncated, round((time.perf_counter() - started) * 1000, 2)
     finally:
         try:
             db.close()
         except Exception:
             pass
+
+
+def _select_project_sql(
+    project: dict[str, Any],
+    base_dir: str,
+    query: str,
+    *,
+    params: Any = None,
+    project_path: str | None = None,
+    limit: int | None,
+) -> tuple[Table, bool, float]:
+    _table_list, ordered = _project_query_tables(project, base_dir, params=params, project_path=project_path)
+    if not ordered:
+        raise StepError("No tables are ready to query. Add a step that loads data first.")
+    return _run_select(ordered, query, limit)
+
+
+def run_catalog_sql(
+    project: dict[str, Any],
+    base_dir: str,
+    sql: str = "",
+    *,
+    params: Any = None,
+    project_path: str | None = None,
+    max_rows: int = SQL_EDITOR_MAX_ROWS,
+) -> dict[str, Any]:
+    """Run one SELECT over the project's step tables with DuckDB.
+
+    An empty query returns the table list only. Tables come from a preview
+    run of the current project: nothing is written, and steps with errors are
+    skipped. The result has at most ``max_rows`` rows (default 500, capped at
+    2000); ``truncated`` says whether more rows were ready.
+    """
+    if not isinstance(project, dict):
+        raise StepError("The project must be an object.")
+    limit = max(1, min(int(max_rows or SQL_EDITOR_MAX_ROWS), 2000))
+    table_list, ordered = _project_query_tables(project, base_dir, params=params, project_path=project_path)
+    query = str(sql or "").strip()
+    payload: dict[str, Any] = {
+        "sql": query,
+        "tables": table_list,
+        "columns": [],
+        "rows": [],
+        "returned": 0,
+        "truncated": False,
+        "max_rows": limit,
+        "duration_ms": 0,
+    }
+    if not query:
+        return payload
+    if not ordered:
+        raise StepError("No tables are ready to query. Add a step that loads data first.")
+    result, truncated, duration = _run_select(ordered, query, limit)
+    payload.update(
+        {
+            "columns": list(result.columns),
+            "rows": [[json_safe(value) for value in row] for row in result.rows],
+            "returned": len(result.rows),
+            "truncated": truncated,
+            "duration_ms": duration,
+        }
+    )
+    return payload

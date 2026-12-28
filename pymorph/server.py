@@ -33,7 +33,7 @@ from .apis import (
 )
 from .backups import compare_backup, list_backups, restore_backup
 from .bundles import export_project_bundle, import_project_bundle
-from .catalog import build_catalog, run_catalog_sql
+from .catalog import build_catalog, delete_saved_catalog, run_catalog_sql, save_catalog_table
 from .dashboard import dashboard_summary
 from .databases import list_connection_tables, test_connection
 from .diff import diff_tables
@@ -708,6 +708,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._handle_workflow_docs()
             elif route == "/api/catalog":
                 self._handle_catalog()
+            elif route == "/api/catalog/save":
+                self._handle_catalog_save()
+            elif route == "/api/catalog/delete":
+                self._handle_catalog_delete()
             elif route == "/api/sql":
                 self._handle_sql_editor()
             else:
@@ -1034,6 +1038,55 @@ class StudioHandler(BaseHTTPRequestHandler):
             base_dir,
             params=params,
             project_path=project_path or None,
+            preview_rows=preview_rows,
+        )
+        self._send_json(200, payload)
+
+    def _handle_catalog_save(self) -> None:
+        body = self._read_json()
+        project, base_dir, project_path, params = self._project_context(body)
+        source = body.get("source")
+        if not isinstance(source, dict):
+            raise HttpError(400, "The request must include a source object.")
+        try:
+            preview_rows = int(body.get("preview_rows") or 10)
+        except (TypeError, ValueError):
+            preview_rows = 10
+        raw_name = body.get("name")
+        payload = save_catalog_table(
+            project,
+            base_dir,
+            source=source,
+            project_path=project_path or None,
+            params=params,
+            name=raw_name if isinstance(raw_name, str) else "",
+            preview_rows=preview_rows,
+        )
+        self._send_json(200, payload)
+
+    def _handle_catalog_delete(self) -> None:
+        body = self._read_json()
+        project, base_dir, project_path, params = self._project_context(body)
+        raw_version = body.get("version")
+        version: int | None = None
+        if isinstance(raw_version, bool):
+            raise HttpError(400, "The version must be a whole number.")
+        if raw_version is not None and raw_version != "":
+            try:
+                version = int(raw_version)
+            except (TypeError, ValueError):
+                raise HttpError(400, "The version must be a whole number.") from None
+            if version < 1:
+                raise HttpError(400, "The version must be a whole number.")
+        try:
+            preview_rows = int(body.get("preview_rows") or 10)
+        except (TypeError, ValueError):
+            preview_rows = 10
+        raw_name = body.get("sql_name")
+        payload = delete_saved_catalog(
+            project_path or None,
+            raw_name if isinstance(raw_name, str) else "",
+            version=version,
             preview_rows=preview_rows,
         )
         self._send_json(200, payload)

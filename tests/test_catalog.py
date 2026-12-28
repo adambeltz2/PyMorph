@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import textwrap
 import unittest
 from pathlib import Path
 
-from pymorph.catalog import build_catalog, run_catalog_sql, sql_table_names
+from pymorph.catalog import (
+    build_catalog,
+    delete_saved_catalog,
+    list_saved_tables,
+    run_catalog_sql,
+    save_catalog_table,
+    sql_table_names,
+)
 from pymorph.projects import load_project_file
 from pymorph.runner import run_project
 from pymorph.table import StepError
@@ -299,6 +307,395 @@ class CatalogSqlTests(unittest.TestCase):
             self.assertEqual(override["rows"], [[1]])
 
 
+class SavedCatalogTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name).resolve()
+        self.data = self.tmp / "data"
+        self.env = env_overrides(PYMORPH_DATA_DIR=str(self.data))
+        self.env.__enter__()
+        self.project = load_project_file(str(DEMO))
+        self.base = str(DEMO_BASE)
+        self.demo_path = str(DEMO.resolve())
+
+    def tearDown(self):
+        self.env.__exit__(None, None, None)
+        self._tmp.cleanup()
+
+    def test_step_table_persists_and_lists_in_catalog(self):
+        before = build_catalog(self.project, self.base, project_path=self.demo_path)
+        self.assertEqual(before["saved"], [])
+        self.assertEqual(before["saved_count"], 0)
+
+        saved = save_catalog_table(
+            self.project,
+            self.base,
+            source={"kind": "step", "step_id": "step_summary"},
+            project_path=self.demo_path,
+        )
+        self.assertEqual(saved["version"], 1)
+        self.assertTrue(saved["created"])
+        entry = saved["entry"]
+        self.assertEqual(entry["sql_name"], "summarize_by_region")
+        self.assertEqual(entry["name"], "Summarize by region")
+        self.assertEqual(entry["latest_version"], 1)
+        self.assertEqual(entry["version_count"], 1)
+        self.assertEqual(entry["row_count"], 4)
+        self.assertEqual(entry["col_count"], 5)
+        self.assertEqual(len(entry["rows"]), 4)
+        self.assertEqual([item["name"] for item in entry["column_stats"]], entry["columns"])
+        self.assertEqual(
+            entry["source"],
+            {"kind": "step", "step_id": "step_summary", "label": "Summarize by region"},
+        )
+        self.assertTrue(entry["created_at"].endswith("Z"))
+        version = entry["versions"][0]
+        self.assertEqual(version["file"], "summarize_by_region/v1.parquet")
+        self.assertTrue(version["saved_at"].endswith("Z"))
+        self.assertGreater(version["size_bytes"], 0)
+        self.assertFalse(version["missing"])
+        self.assertEqual(saved["saved"], [entry])
+
+        # The copy and metadata are on disk under the app data folder.
+        parquet_files = sorted(self.data.rglob("*.parquet"))
+        self.assertEqual([path.name for path in parquet_files], ["v1.parquet"])
+        meta_files = list(self.data.rglob("catalog.json"))
+        self.assertEqual(len(meta_files), 1)
+        self.assertEqual(json.loads(meta_files[0].read_text(encoding="utf-8"))["project"], self.demo_path)
+
+        # A fresh read (as after a reload) still lists the saved table.
+        listed = list_saved_tables(self.demo_path)
+        self.assertEqual([item["sql_name"] for item in listed], ["summarize_by_region"])
+        self.assertEqual(listed[0]["rows"], entry["rows"])
+
+        catalog = build_catalog(self.project, self.base, project_path=self.demo_path, preview_rows=2)
+        self.assertEqual(len(catalog["entries"]), 8)
+        self.assertEqual(catalog["saved_count"], 1)
+        self.assertEqual(catalog["saved"][0]["sql_name"], "summarize_by_region")
+        self.assertEqual(len(catalog["saved"][0]["rows"]), 2)
+        self.assertEqual(len(catalog["saved"][0]["versions"][0]["rows"]), 2)
+        self.assertEqual(sorted(row[0] for row in catalog["saved"][0]["rows"]), ["North", "South"])
+
+        # Saved tables are separate for each project and need a project path.
+        self.assertEqual(list_saved_tables(str(self.tmp / "other.pymorph")), [])
+        self.assertEqual(build_catalog(self.project, self.base, project_path=None)["saved"], [])
+
+    def test_second_save_keeps_the_previous_version(self):
+        (self.tmp / "sales.csv").write_text("region,amount\nWest,10\nEast,7\nWest,5\n", encoding="utf-8")
+        project = {
+            "name": "Params",
+            "params": [{"name": "min_amount", "default": "7"}],
+            "steps": [
+                {"id": "load", "type": "source", "name": "Load sales", "config": {"path": "sales.csv", "format": "csv"}},
+                {
+                    "id": "cut",
+                    "type": "filter",
+                    "name": "Keep big",
+                    "config": {"conditions": [{"column": "amount", "op": "gte", "value": "${min_amount}"}]},
+                },
+            ],
+        }
+        path = self.tmp / "sales.pymorph"
+        path.write_text(json.dumps(project), encoding="utf-8")
+        first = save_catalog_table(
+            project, str(self.tmp), source={"kind": "step", "step_id": "cut"},
+            project_path=str(path), params={"min_amount": "7"},
+        )
+        self.assertEqual(first["version"], 1)
+        self.assertEqual(first["entry"]["row_count"], 2)
+        self.assertEqual([row[0] for row in first["entry"]["rows"]], ["West", "East"])
+
+        second = save_catalog_table(
+            project, str(self.tmp), source={"kind": "step", "step_id": "cut"},
+            project_path=str(path), params={"min_amount": "10"},
+        )
+        self.assertEqual(second["version"], 2)
+        self.assertFalse(second["created"])
+        entry = second["entry"]
+        self.assertEqual(entry["latest_version"], 2)
+        self.assertEqual(entry["version_count"], 2)
+        self.assertEqual(entry["row_count"], 1)
+        self.assertEqual([version["version"] for version in entry["versions"]], [2, 1])
+        self.assertEqual(entry["versions"][0]["row_count"], 1)
+        self.assertEqual([row[0] for row in entry["versions"][0]["rows"]], ["West"])
+        self.assertEqual(entry["versions"][1]["row_count"], 2)
+        self.assertEqual(entry["versions"][1]["rows"], first["entry"]["rows"])
+        self.assertTrue(all(version["saved_at"].endswith("Z") for version in entry["versions"]))
+        self.assertEqual(sorted(item.name for item in self.data.rglob("*.parquet")), ["v1.parquet", "v2.parquet"])
+
+        # Reloading the metadata lists both versions with their own previews.
+        listed = list_saved_tables(str(path))
+        self.assertEqual(listed[0]["version_count"], 2)
+        self.assertEqual(len(listed[0]["versions"][1]["rows"]), 2)
+
+    def test_sql_results_save_under_a_name_with_versions(self):
+        query = 'SELECT region, revenue FROM "summarize_by_region" ORDER BY revenue DESC LIMIT 2'
+        first = save_catalog_table(
+            self.project, self.base, source={"kind": "sql", "sql": query},
+            project_path=self.demo_path, name="Top regions",
+        )
+        self.assertEqual(first["version"], 1)
+        entry = first["entry"]
+        self.assertEqual(entry["sql_name"], "top_regions")
+        self.assertEqual(entry["name"], "Top regions")
+        self.assertEqual(entry["columns"], ["region", "revenue"])
+        self.assertEqual(entry["rows"], [["West", 2951.0], ["East", 2876.0]])
+        self.assertEqual(entry["source"]["kind"], "sql")
+        self.assertEqual(entry["source"]["query"], query)
+
+        second = save_catalog_table(
+            self.project, self.base,
+            source={"kind": "sql", "sql": 'SELECT region, revenue FROM "summarize_by_region" ORDER BY revenue DESC'},
+            project_path=self.demo_path, name="Top regions",
+        )
+        self.assertEqual(second["version"], 2)
+        self.assertFalse(second["created"])
+        self.assertEqual(second["entry"]["version_count"], 2)
+        self.assertEqual(second["entry"]["row_count"], 4)
+        self.assertEqual(len(second["entry"]["versions"][1]["rows"]), 2)
+
+        # SQL saves store every row, not only the editor preview limit.
+        big = save_catalog_table(
+            self.project, self.base, source={"kind": "sql", "sql": 'SELECT * FROM "join_orders_with_regions"'},
+            project_path=self.demo_path, name="All orders",
+        )
+        self.assertEqual(big["entry"]["row_count"], 40)
+
+        default = save_catalog_table(
+            self.project, self.base, source={"kind": "sql", "sql": "SELECT 1 AS n"}, project_path=self.demo_path,
+        )
+        self.assertEqual(default["entry"]["sql_name"], "sql_result")
+        self.assertEqual(default["entry"]["name"], "SQL result")
+        self.assertEqual(default["entry"]["rows"], [[1]])
+
+        symbols = save_catalog_table(
+            self.project, self.base, source={"kind": "sql", "sql": "SELECT 2 AS n"},
+            project_path=self.demo_path, name="!!!",
+        )
+        self.assertEqual(symbols["entry"]["sql_name"], "sql_result")
+        self.assertEqual(symbols["version"], 2)
+        self.assertEqual(symbols["entry"]["version_count"], 2)
+
+        long_name = save_catalog_table(
+            self.project, self.base, source={"kind": "sql", "sql": "SELECT 3 AS n"},
+            project_path=self.demo_path, name="x" * 80,
+        )
+        self.assertEqual(len(long_name["entry"]["name"]), 60)
+        self.assertEqual(long_name["entry"]["sql_name"], "x" * 60)
+
+    def test_save_rejects_bad_sources_and_unsaved_projects(self):
+        with self.assertRaises(StepError) as caught:
+            save_catalog_table(
+                self.project, self.base, source={"kind": "step", "step_id": "step_summary"}, project_path="",
+            )
+        self.assertIn("Save the project file before you save a catalog table.", str(caught.exception))
+        with self.assertRaises(StepError) as caught:
+            save_catalog_table(
+                "not a project", self.base, source={"kind": "step", "step_id": "x"}, project_path=self.demo_path,  # type: ignore[arg-type]
+            )
+        self.assertIn("must be an object", str(caught.exception))
+        cases = [
+            ({"kind": "weird"}, "Choose a step table or a SQL result to save."),
+            ({"kind": "step"}, "Choose a step table to save."),
+            ({"kind": "step", "step_id": "nope"}, "The step was not found in the project."),
+            ({"kind": "sql", "sql": "   "}, "Enter a SQL query"),
+            ({"kind": "sql", "sql": 'DELETE FROM "sort_by_revenue"'}, "The SQL editor only reads data."),
+            ({"kind": "sql", "sql": 'SELECT * FROM "no_such_table"'}, "SQL error"),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                with self.assertRaises(StepError) as caught:
+                    save_catalog_table(self.project, self.base, source=source, project_path=self.demo_path)
+                self.assertIn(expected, str(caught.exception))
+        with self.assertRaises(StepError):
+            save_catalog_table(self.project, self.base, source="step", project_path=self.demo_path)  # type: ignore[arg-type]
+        self.assertEqual(list_saved_tables(self.demo_path), [])
+
+    def test_failed_step_has_nothing_to_save(self):
+        root = self.tmp
+        (root / "orders.csv").write_text("id,amount\n1,10\n2,20\n", encoding="utf-8")
+        project = {
+            "name": "Broken",
+            "steps": [
+                {"id": "load", "type": "source", "name": "Load orders", "config": {"path": "orders.csv", "format": "csv"}},
+                {
+                    "id": "bad",
+                    "type": "filter",
+                    "name": "Bad filter",
+                    "config": {"conditions": [{"column": "missing", "op": "gt", "value": "1"}]},
+                },
+                {"id": "off", "type": "sort", "name": "Off sort", "disabled": True, "config": {"keys": []}},
+            ],
+        }
+        path = root / "broken.pymorph"
+        path.write_text(json.dumps(project), encoding="utf-8")
+        with self.assertRaises(StepError) as caught:
+            save_catalog_table(project, str(root), source={"kind": "step", "step_id": "bad"}, project_path=str(path))
+        message = str(caught.exception)
+        self.assertIn("This step has an error, so there is no table to save.", message)
+        self.assertIn("missing", message)
+        with self.assertRaises(StepError) as caught:
+            save_catalog_table(project, str(root), source={"kind": "step", "step_id": "off"}, project_path=str(path))
+        self.assertIn("no table to save", str(caught.exception))
+        self.assertEqual(list_saved_tables(str(path)), [])
+
+    def test_missing_copy_is_flagged_and_next_save_continues(self):
+        save_catalog_table(
+            self.project, self.base, source={"kind": "step", "step_id": "step_summary"}, project_path=self.demo_path,
+        )
+        parquet = next(self.data.rglob("v1.parquet"))
+        parquet.unlink()
+        listed = list_saved_tables(self.demo_path)
+        self.assertEqual(len(listed), 1)
+        self.assertTrue(listed[0]["missing"])
+        self.assertEqual(listed[0]["rows"], [])
+        self.assertIn("missing", listed[0]["error"].lower())
+        self.assertTrue(listed[0]["versions"][0]["missing"])
+        self.assertEqual(listed[0]["versions"][0]["rows"], [])
+
+        second = save_catalog_table(
+            self.project, self.base, source={"kind": "step", "step_id": "step_summary"}, project_path=self.demo_path,
+        )
+        self.assertEqual(second["version"], 2)
+        entry = second["entry"]
+        self.assertFalse(entry["missing"])
+        self.assertEqual(len(entry["rows"]), 4)
+        self.assertEqual(entry["version_count"], 2)
+        self.assertFalse(entry["versions"][0]["missing"])
+        self.assertTrue(entry["versions"][1]["missing"])
+
+    def test_corrupt_metadata_and_bad_table_keys_are_ignored(self):
+        save_catalog_table(
+            self.project, self.base, source={"kind": "step", "step_id": "step_summary"}, project_path=self.demo_path,
+        )
+        meta_file = next(self.data.rglob("catalog.json"))
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        meta["tables"].append({"sql_name": "../escape", "name": "Bad", "versions": [{"version": 1}]})
+        meta["tables"].append({"sql_name": "empty", "name": "Empty", "versions": []})
+        meta_file.write_text(json.dumps(meta), encoding="utf-8")
+        listed = list_saved_tables(self.demo_path)
+        self.assertEqual([item["sql_name"] for item in listed], ["summarize_by_region"])
+
+        meta_file.write_text("not json", encoding="utf-8")
+        self.assertEqual(list_saved_tables(self.demo_path), [])
+
+    def test_remove_one_version_keeps_other_copies(self):
+        query_two = 'SELECT region, revenue FROM "summarize_by_region" ORDER BY revenue DESC LIMIT 2'
+        query_all = 'SELECT region, revenue FROM "summarize_by_region" ORDER BY revenue DESC'
+        save_catalog_table(
+            self.project, self.base, source={"kind": "sql", "sql": query_two},
+            project_path=self.demo_path, name="Top regions",
+        )
+        save_catalog_table(
+            self.project, self.base, source={"kind": "sql", "sql": query_all},
+            project_path=self.demo_path, name="Top regions",
+        )
+        save_catalog_table(
+            self.project, self.base, source={"kind": "step", "step_id": "step_summary"},
+            project_path=self.demo_path,
+        )
+        top_dir = next(self.data.rglob("top_regions"))
+        self.assertEqual(sorted(path.name for path in top_dir.glob("*.parquet")), ["v1.parquet", "v2.parquet"])
+
+        removed = delete_saved_catalog(self.demo_path, "top_regions", version=1)
+        self.assertFalse(removed["removed_table"])
+        self.assertEqual(removed["removed_version"], 1)
+        self.assertEqual(removed["removed_versions"], [1])
+        self.assertEqual(removed["sql_name"], "top_regions")
+        self.assertEqual(removed["name"], "Top regions")
+        entry = removed["entry"]
+        self.assertEqual(entry["latest_version"], 2)
+        self.assertEqual(entry["version_count"], 1)
+        self.assertEqual(entry["row_count"], 4)
+        self.assertEqual([version["version"] for version in entry["versions"]], [2])
+        self.assertEqual(
+            sorted(item["sql_name"] for item in removed["saved"]),
+            ["summarize_by_region", "top_regions"],
+        )
+        self.assertEqual([path.name for path in top_dir.glob("*.parquet")], ["v2.parquet"])
+        listed = {item["sql_name"]: item for item in list_saved_tables(self.demo_path)}
+        self.assertEqual(listed["top_regions"]["version_count"], 1)
+        self.assertEqual(listed["top_regions"]["latest_version"], 2)
+        self.assertEqual(listed["summarize_by_region"]["latest_version"], 1)
+
+        with self.assertRaises(StepError) as caught:
+            delete_saved_catalog(self.demo_path, "top_regions", version=1)
+        self.assertIn("Version 1 was not found", str(caught.exception))
+
+        # Removing the last version removes the saved table and its folder.
+        last = delete_saved_catalog(self.demo_path, "top_regions", version=2)
+        self.assertTrue(last["removed_table"])
+        self.assertEqual(last["removed_version"], 2)
+        self.assertEqual(last["removed_versions"], [2])
+        self.assertIsNone(last["entry"])
+        self.assertEqual([item["sql_name"] for item in last["saved"]], ["summarize_by_region"])
+        self.assertFalse(top_dir.exists())
+        self.assertEqual([path.name for path in self.data.rglob("*.parquet")], ["v1.parquet"])
+
+    def test_remove_whole_table_deletes_all_copies(self):
+        for _ in range(2):
+            save_catalog_table(
+                self.project, self.base, source={"kind": "step", "step_id": "step_summary"},
+                project_path=self.demo_path,
+            )
+        save_catalog_table(
+            self.project, self.base, source={"kind": "sql", "sql": "SELECT 1 AS n"}, project_path=self.demo_path,
+        )
+        table_dir = next(self.data.rglob("summarize_by_region"))
+        self.assertEqual(len(list(table_dir.glob("*.parquet"))), 2)
+
+        removed = delete_saved_catalog(self.demo_path, "summarize_by_region")
+        self.assertTrue(removed["removed_table"])
+        self.assertIsNone(removed["removed_version"])
+        self.assertEqual(removed["removed_versions"], [2, 1])
+        self.assertIsNone(removed["entry"])
+        self.assertEqual([item["sql_name"] for item in removed["saved"]], ["sql_result"])
+        self.assertFalse(table_dir.exists())
+        self.assertEqual([path.name for path in self.data.rglob("*.parquet")], ["v1.parquet"])
+
+        with self.assertRaises(StepError) as caught:
+            delete_saved_catalog(self.demo_path, "summarize_by_region")
+        self.assertIn("was not found", str(caught.exception))
+
+        # Saving the same name again starts a new table at version 1.
+        again = save_catalog_table(
+            self.project, self.base, source={"kind": "step", "step_id": "step_summary"},
+            project_path=self.demo_path,
+        )
+        self.assertTrue(again["created"])
+        self.assertEqual(again["version"], 1)
+        self.assertEqual(again["entry"]["version_count"], 1)
+
+    def test_remove_rejects_bad_input(self):
+        save_catalog_table(
+            self.project, self.base, source={"kind": "step", "step_id": "step_summary"},
+            project_path=self.demo_path,
+        )
+        for path in ("", None):
+            with self.subTest(path=path):
+                with self.assertRaises(StepError) as caught:
+                    delete_saved_catalog(path, "summarize_by_region")
+                self.assertIn("no saved file path", str(caught.exception))
+        for key in ("", "../escape", "Bad Name", "x; DROP TABLE t"):
+            with self.subTest(key=key):
+                with self.assertRaises(StepError) as caught:
+                    delete_saved_catalog(self.demo_path, key)
+                self.assertIn("Choose a saved catalog table to remove.", str(caught.exception))
+        with self.assertRaises(StepError) as caught:
+            delete_saved_catalog(self.demo_path, "nope")
+        self.assertIn("The saved catalog table 'nope' was not found.", str(caught.exception))
+        for bad_version in (0, -1, "x", True):
+            with self.subTest(version=bad_version):
+                with self.assertRaises(StepError) as caught:
+                    delete_saved_catalog(self.demo_path, "summarize_by_region", version=bad_version)  # type: ignore[arg-type]
+                self.assertIn("Choose a saved version to remove.", str(caught.exception))
+        with self.assertRaises(StepError) as caught:
+            delete_saved_catalog(self.demo_path, "summarize_by_region", version=7)
+        self.assertIn("Version 7 was not found", str(caught.exception))
+        self.assertEqual([item["sql_name"] for item in list_saved_tables(self.demo_path)], ["summarize_by_region"])
+        self.assertEqual(len(list(self.data.rglob("*.parquet"))), 1)
+
+
 class CatalogServerTests(server_tests.ServerTestCase):
     def setUp(self):
         super().setUp()
@@ -347,6 +744,157 @@ class CatalogServerTests(server_tests.ServerTestCase):
             self.assertEqual(status, 400)
             self.assertIn("project object", bad_catalog["error"])
 
+    def test_catalog_save_route_keeps_versions(self):
+        base = {
+            "project": self.state["project"],
+            "project_dir": self.state["project_dir"],
+            "project_path": self.state["path"],
+        }
+        with env_overrides(PYMORPH_DATA_DIR=str(self.tmp / "data")):
+            status, catalog = self.request("POST", "/api/catalog", base)
+            self.assertEqual(status, 200)
+            self.assertEqual(catalog["saved"], [])
+            self.assertEqual(catalog["saved_count"], 0)
+
+            status, first = self.request(
+                "POST", "/api/catalog/save", {**base, "source": {"kind": "step", "step_id": "step_summary"}}
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(first["version"], 1)
+            self.assertTrue(first["created"])
+            self.assertEqual(first["entry"]["sql_name"], "summarize_by_region")
+            self.assertEqual(first["entry"]["row_count"], 4)
+            self.assertEqual(len(first["entry"]["rows"]), 4)
+
+            status, second = self.request(
+                "POST", "/api/catalog/save", {**base, "source": {"kind": "step", "step_id": "step_summary"}}
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(second["version"], 2)
+            self.assertFalse(second["created"])
+            self.assertEqual(second["entry"]["version_count"], 2)
+
+            status, sql_save = self.request(
+                "POST",
+                "/api/catalog/save",
+                {
+                    **base,
+                    "source": {"kind": "sql", "sql": 'SELECT region, revenue FROM "sort_by_revenue" ORDER BY revenue DESC LIMIT 2'},
+                    "name": "Top regions",
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(sql_save["entry"]["sql_name"], "top_regions")
+            self.assertEqual(sql_save["entry"]["rows"], [["West", 2951.0], ["East", 2876.0]])
+
+            status, catalog = self.request("POST", "/api/catalog", base)
+            self.assertEqual(status, 200)
+            self.assertEqual(catalog["saved_count"], 2)
+            saved = {item["sql_name"]: item for item in catalog["saved"]}
+            self.assertEqual(saved["summarize_by_region"]["version_count"], 2)
+            self.assertEqual(saved["summarize_by_region"]["latest_version"], 2)
+            self.assertEqual(saved["top_regions"]["latest_version"], 1)
+
+            status, bad = self.request(
+                "POST", "/api/catalog/save", {**base, "source": {"kind": "step", "step_id": "nope"}}
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("not found", bad["error"])
+            status, missing = self.request("POST", "/api/catalog/save", base)
+            self.assertEqual(status, 400)
+            self.assertIn("source object", missing["error"])
+            status, bad_project = self.request(
+                "POST", "/api/catalog/save", {"project": "x", "source": {"kind": "step", "step_id": "a"}}
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("project object", bad_project["error"])
+            status, unsaved = self.request(
+                "POST",
+                "/api/catalog/save",
+                {
+                    "project": self.state["project"],
+                    "project_dir": self.state["project_dir"],
+                    "source": {"kind": "step", "step_id": "step_summary"},
+                },
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("Save the project file", unsaved["error"])
+
+    def test_catalog_delete_route_removes_versions_and_tables(self):
+        base = {
+            "project": self.state["project"],
+            "project_dir": self.state["project_dir"],
+            "project_path": self.state["path"],
+        }
+        with env_overrides(PYMORPH_DATA_DIR=str(self.tmp / "data")):
+            for _ in range(2):
+                status, saved = self.request(
+                    "POST", "/api/catalog/save", {**base, "source": {"kind": "step", "step_id": "step_summary"}}
+                )
+                self.assertEqual(status, 200)
+            self.assertEqual(saved["version"], 2)
+
+            status, removed = self.request(
+                "POST", "/api/catalog/delete", {**base, "sql_name": "summarize_by_region", "version": 1}
+            )
+            self.assertEqual(status, 200)
+            self.assertFalse(removed["removed_table"])
+            self.assertEqual(removed["removed_version"], 1)
+            self.assertEqual(removed["removed_versions"], [1])
+            self.assertEqual(removed["entry"]["version_count"], 1)
+            self.assertEqual(removed["entry"]["latest_version"], 2)
+            self.assertEqual([item["sql_name"] for item in removed["saved"]], ["summarize_by_region"])
+
+            status, removed = self.request(
+                "POST", "/api/catalog/delete", {**base, "sql_name": "summarize_by_region"}
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(removed["removed_table"])
+            self.assertIsNone(removed["removed_version"])
+            self.assertEqual(removed["removed_versions"], [2])
+            self.assertIsNone(removed["entry"])
+            self.assertEqual(removed["saved"], [])
+
+            status, catalog = self.request("POST", "/api/catalog", base)
+            self.assertEqual(status, 200)
+            self.assertEqual(catalog["saved"], [])
+            self.assertEqual(catalog["saved_count"], 0)
+            self.assertEqual(list((self.tmp / "data").rglob("*.parquet")), [])
+
+            status, missing = self.request(
+                "POST", "/api/catalog/delete", {**base, "sql_name": "summarize_by_region"}
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("was not found", missing["error"])
+            for bad_version in ("abc", 0, True):
+                with self.subTest(version=bad_version):
+                    status, bad = self.request(
+                        "POST",
+                        "/api/catalog/delete",
+                        {**base, "sql_name": "summarize_by_region", "version": bad_version},
+                    )
+                    self.assertEqual(status, 400)
+                    self.assertIn("whole number", bad["error"])
+            status, no_name = self.request("POST", "/api/catalog/delete", base)
+            self.assertEqual(status, 400)
+            self.assertIn("Choose a saved catalog table to remove.", no_name["error"])
+            status, unsaved = self.request(
+                "POST",
+                "/api/catalog/delete",
+                {
+                    "project": self.state["project"],
+                    "project_dir": self.state["project_dir"],
+                    "sql_name": "summarize_by_region",
+                },
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("no saved file path", unsaved["error"])
+            status, bad_project = self.request(
+                "POST", "/api/catalog/delete", {"project": "x", "sql_name": "summarize_by_region"}
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("project object", bad_project["error"])
+
 
 class LicenseAndDocsTests(unittest.TestCase):
     def test_mit_license_file_and_metadata(self):
@@ -373,9 +921,32 @@ class LicenseAndDocsTests(unittest.TestCase):
         self.assertIn("## License", readme)
         self.assertIn("MIT License", readme)
         self.assertIn("[LICENSE](LICENSE)", readme)
-        for phrase in ("Data catalog", "SQL editor", "Catalog", "Query in SQL editor", "500 rows"):
+        for phrase in (
+            "Data catalog",
+            "SQL editor",
+            "Catalog",
+            "Query in SQL editor",
+            "500 rows",
+            "Save to catalog",
+            "Save result as",
+            ".pymorph_data/catalog",
+            "Saved tables stay",
+            "Remove version",
+            "Remove saved table",
+            "confirm",
+        ):
             self.assertIn(phrase, readme, f"README is missing: {phrase}")
-        for phrase in ("MIT License", "**Data catalog.**", "**SQL editor.**", "POST /api/catalog", "POST /api/sql"):
+        for phrase in (
+            "MIT License",
+            "**Data catalog.**",
+            "**SQL editor.**",
+            "**Saved catalog tables and versions.**",
+            "**Remove saved catalog tables and versions.**",
+            "POST /api/catalog",
+            "POST /api/catalog/save",
+            "POST /api/catalog/delete",
+            "POST /api/sql",
+        ):
             self.assertIn(phrase, changelog, f"CHANGELOG is missing: {phrase}")
         for phrase in (
             "Flowfile-inspired features",
@@ -385,6 +956,9 @@ class LicenseAndDocsTests(unittest.TestCase):
             "SQL editor",
             "How to work the next parts in",
             "Saved catalog tables and versions",
+            "Done when",
+            "POST /api/catalog/save",
+            "POST /api/catalog/delete",
         ):
             self.assertIn(phrase, roadmap, f"ROADMAP is missing: {phrase}")
         for phrase in (
@@ -392,6 +966,11 @@ class LicenseAndDocsTests(unittest.TestCase):
             "Preview data at every step",
             "Query project tables in the SQL editor",
             "Query in SQL editor",
+            "### Save catalog tables and versions",
+            "Save to catalog",
+            "Save result as",
+            "Remove version",
+            "Remove saved table",
             "MIT License",
             "summarize_by_region",
             "LIMIT 100",

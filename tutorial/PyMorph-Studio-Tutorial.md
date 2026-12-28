@@ -1805,6 +1805,15 @@ A plugin step runs a Python function from a `.py` file inside the project folder
 5. To put a query inside the workflow, use the **SQL query** step instead. That step runs over the previous step with the table name `input`.
 6. In the catalog, **Query in SQL editor** opens the editor with a query for the selected table.
 
+### Save catalog tables and versions
+
+1. Open **Catalog**, pick a live table on the left, and click **Save to catalog**. PyMorph runs the current project in preview mode and saves the full output of that step as a Parquet copy in `.pymorph_data/catalog`, under the project file path. The table appears in the **Saved tables** list beside the live tables.
+2. Pick a saved table to see its version, preview rows, column summary, and source: the step that made it, or the SQL query that made it.
+3. Click **Save to catalog** on the live table again to save a new version. The earlier versions stay: pick an older version in the **Show** list to see its rows and save time.
+4. In the **SQL** editor, run a query, type a name in **Save result as**, and click **Save to catalog**. The full result is saved under that name, with the SQL query as its source. Saving the same name again adds a version.
+5. To remove a saved copy, pick the saved table, then click **Remove version** for the selected version or **Remove saved table** for the table and all its versions. Confirm the dialog. The Parquet copy is deleted from `.pymorph_data/catalog`. Live step tables do not change.
+6. Saved tables stay after you reload the app or run the project again. Saving needs a saved project file: save the project first (Ctrl+S) to turn on **Save to catalog**. If a saved copy is missing, the catalog shows a warning.
+
 ### License
 
 PyMorph Studio is open source under the MIT License. See `LICENSE` in the project folder.
