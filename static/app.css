@@ -1057,15 +1057,25 @@ body.high-contrast .sidebar :focus-visible { outline-color: #fff; }
 .sql-save-row .field-label { flex: none; margin: 0; }
 .sql-save-name { flex: 1; min-width: 140px; max-width: 260px; }
 .sql-result .diff-table-wrap { max-height: 240px; overflow: auto; }
+.sql-step-hint { margin: -2px 0 8px; }
+.sql-recent { flex: none; display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-soft); min-height: 0; max-height: 190px; }
+.sql-recent .data-pane-label { margin: 0; }
+.sql-recent-hint { margin: 0; }
+.sql-recent-list { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; }
+.sql-recent-btn { display: block; width: 100%; padding: 6px 8px; text-align: left; color: #1e1b4b; font-family: var(--mono); font-size: 10.5px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #fff; border: 1px solid var(--line-soft); border-radius: 8px; cursor: pointer; }
+.sql-recent-btn:hover { background: #fafaff; border-color: #b9baf5; }
+.sql-recent-btn:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 1px; }
 .state-pane.compact { padding: 26px 14px; }
 .state-pane.compact h3 { font-size: 14px; }
 .state-pane.compact p { font-size: 12px; }
-body.high-contrast .catalog-item, body.high-contrast .catalog-item-saved, body.high-contrast .sql-table-btn, body.high-contrast .sql-editor-input { border: 2px solid #000; background: #fff; }
+body.high-contrast .catalog-item, body.high-contrast .catalog-item-saved, body.high-contrast .sql-table-btn, body.high-contrast .sql-recent-btn, body.high-contrast .sql-editor-input { border: 2px solid #000; background: #fff; }
 @media (max-width: 760px) {
   .modal.modal-xl { height: min(88vh, 760px); }
   .catalog-modal .modal-body, .sql-modal .modal-body { display: block; overflow-y: auto; }
   .catalog-layout, .sql-layout { display: flex; flex-direction: column; gap: 10px; }
   .catalog-side, .sql-side { flex: none; max-height: 150px; padding-right: 0; padding-bottom: 8px; border-right: none; border-bottom: 1px solid var(--line-soft); }
+  .sql-side { max-height: none; }
+  .sql-side .sql-tables { flex: none; max-height: 150px; }
   .catalog-main, .sql-result { overflow: visible; }
   .sql-result { flex: none; }
 }

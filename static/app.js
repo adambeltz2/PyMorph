@@ -6147,9 +6147,113 @@ async function openCatalogModal() {
   await refreshCatalogModal();
 }
 
+const SQL_RECENT_KEY = 'pymorph:sql-recent';
+const SQL_RECENT_MAX = 10;
+
+function sqlOneLine(text) {
+  const line = String(text || '').replace(/\s+/g, ' ').trim();
+  return line.length > 90 ? `${line.slice(0, 90)}…` : line;
+}
+
+function sqlRecentLoad() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(SQL_RECENT_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => typeof item === 'string' && item.trim()).slice(0, SQL_RECENT_MAX);
+  } catch (error) {
+    return [];
+  }
+}
+
+function sqlRecentStore(list) {
+  try {
+    window.localStorage.setItem(SQL_RECENT_KEY, JSON.stringify(list.slice(0, SQL_RECENT_MAX)));
+  } catch (error) { /* ignore */ }
+}
+
+function rememberSqlQuery(query) {
+  const text = String(query || '').trim();
+  if (!text) return;
+  const list = sqlRecentLoad().filter((item) => item.trim() !== text);
+  list.unshift(text);
+  sqlRecentStore(list);
+  if (sqlUI) sqlUI.recent = list.slice(0, SQL_RECENT_MAX);
+}
+
+function loadRecentSql(indexText) {
+  if (!sqlUI) return;
+  const index = Number(indexText);
+  const list = Array.isArray(sqlUI.recent) ? sqlUI.recent : [];
+  const text = list[index];
+  if (typeof text !== 'string') return;
+  sqlUI.sql = text;
+  sqlUI.error = '';
+  sqlUI.notice = '';
+  sqlUI.saveError = '';
+  const input = $('#sqlEditorInput');
+  if (input) {
+    input.value = text;
+    input.focus();
+    try { input.setSelectionRange(text.length, text.length); } catch (error) { /* ignore */ }
+  }
+}
+
+function sqlUseAsStepInfo() {
+  const ui = sqlUI || {};
+  const result = ui.result;
+  const tables = Array.isArray(ui.tables) ? ui.tables : [];
+  if (!result || !Array.isArray(result.columns) || !result.columns.length) {
+    return { ok: false, reason: 'Use as SQL step works when the query reads one table.' };
+  }
+  const used = Array.isArray(result.used_tables) ? result.used_tables : [];
+  const stepQuery = String(result.step_query || '');
+  if (used.length !== 1 || !stepQuery.trim()) {
+    const reason = used.length > 1
+      ? `Use as SQL step works when the query reads one table. This query reads ${plural(used.length, 'table', 'tables')}.`
+      : 'Use as SQL step works when the query reads one table.';
+    return { ok: false, reason };
+  }
+  const table = tables.find((item) => item.name === used[0]);
+  const step = table && state.project ? state.project.steps.find((item) => item.id === table.step_id) : null;
+  if (!step) return { ok: false, reason: 'Use as SQL step needs a table from a step in this project.' };
+  return { ok: true, table: used[0], stepId: step.id, stepName: step.name, query: stepQuery };
+}
+
+function useSqlResultAsStep() {
+  if (!sqlUI || !sqlUI.result) return;
+  const info = sqlUseAsStepInfo();
+  if (!info.ok || !state.project) return;
+  const step = state.project.steps.find((item) => item.id === info.stepId);
+  if (!step) return;
+  cancelModal();
+  const added = addStep('sql', stepIndex(step) + 1, { config: { query: info.query } });
+  toast(`Added the SQL step “${added.name}” after “${step.name}”. Its input is the previous step.`, 'success', 4600);
+}
+
+function sqlResultCsv(result) {
+  const columns = Array.isArray(result.columns) ? result.columns : [];
+  const rows = Array.isArray(result.rows) ? result.rows : [];
+  const lines = [columns.map(csvQuote).join(',')];
+  rows.forEach((row) => lines.push((Array.isArray(row) ? row : []).map(csvQuote).join(',')));
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+function copySqlResultCsv() {
+  if (!sqlUI || !sqlUI.result) return;
+  const result = sqlUI.result;
+  const columns = Array.isArray(result.columns) ? result.columns : [];
+  if (!columns.length) { toast('No result rows to copy.', 'info', 2400); return; }
+  const rows = Array.isArray(result.rows) ? result.rows : [];
+  copyTextWithFallback(sqlResultCsv(result)).then((ok) => {
+    if (ok) toast(`Copied ${plural(rows.length, 'row', 'rows')} as CSV.`, 'success', 2200);
+    else toast('Could not copy the CSV. Check the clipboard permission.', 'error', 3600);
+  });
+}
+
 function sqlEditorHtml() {
   const ui = sqlUI || {};
   const tables = Array.isArray(ui.tables) ? ui.tables : [];
+  const recent = Array.isArray(ui.recent) ? ui.recent : [];
   const result = ui.result;
   const tableItems = tables.length
     ? tables.map((table) => `<button type="button" class="sql-table-btn" data-sql-table="${esc(table.name)}" title="Add ${esc(table.name)} to the query">
@@ -6175,27 +6279,40 @@ function sqlEditorHtml() {
     let saveRow = '';
     if (Array.isArray(result.columns) && result.columns.length) {
       const saveName = ui.saveName == null ? 'query_result' : ui.saveName;
+      const stepInfo = sqlUseAsStepInfo();
+      const stepHint = stepInfo.ok
+        ? `Adds a SQL step after <strong>${esc(stepInfo.stepName)}</strong>. The table <code>${esc(stepInfo.table)}</code> becomes <code>input</code> (the previous step).`
+        : stepInfo.reason;
       saveRow = `<div class="sql-save-row">
         <label class="field-label" for="sqlSaveName">Save result as</label>
         <input type="text" id="sqlSaveName" class="text-input sql-save-name" maxlength="60" spellcheck="false" autocomplete="off" value="${esc(saveName)}" placeholder="Table name">
         <button type="button" class="btn btn-secondary btn-compact" id="sqlSaveBtn" ${ui.saving ? 'disabled' : ''}>${icon('save', 14)} ${ui.saving ? 'Saving…' : 'Save to catalog'}</button>
-      </div>`;
+        <button type="button" class="btn btn-secondary btn-compact" id="sqlCopyCsvBtn">${icon('copy', 14)} Copy CSV</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="sqlUseStepBtn" ${stepInfo.ok ? '' : 'disabled'}>${icon('plus', 14)} Use as SQL step</button>
+      </div>
+      <p class="field-hint sql-step-hint" id="sqlUseStepHint">${stepHint}</p>`;
     }
     resultHtml = `${noticeHtml}${saveErrorHtml}<div class="sql-result-head"><span>${esc(countText)}</span><span>${esc(formatDuration(result.duration_ms || 0))}</span></div>${saveRow}${sampleTableHtml(result.columns, rows, { rowNumbers: true })}`;
-    if (result.truncated) resultHtml += '<p class="field-hint">Add a WHERE clause or a LIMIT to narrow the result. Saving to the catalog saves the full query result.</p>';
+    if (result.truncated) resultHtml += '<p class="field-hint">Add a WHERE clause or a LIMIT to narrow the result. Copy CSV copies the rows shown. Saving to the catalog saves the full query result.</p>';
   } else if (ui.loading) {
     resultHtml = '<div class="loading-pane"><span class="big-spinner"></span><span>Reading project tables…</span></div>';
   } else {
     resultHtml = `<div class="state-pane compact"><span class="state-icon">${icon('code', 22)}</span><h3>Write a query and press Run query</h3><p>Every step output is a table. Click a table on the left to add its name, then run the SELECT.</p></div>`;
   }
   return `<div class="modal-backdrop"><div class="modal modal-xl sql-modal" role="dialog" aria-modal="true" aria-label="SQL editor">
-    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('code', 18)}</span><div><h3>SQL editor</h3><p>Query the tables from this project with DuckDB. SELECT only. Save a result to keep a copy in the catalog.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
+    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('code', 18)}</span><div><h3>SQL editor</h3><p>Query the tables from this project with DuckDB. SELECT only. Copy the rows as CSV, save a result to the catalog, or use the query as a SQL step.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
     <div class="modal-body">
       <div class="sql-layout">
         <aside class="sql-side" aria-label="Tables in this project">
           <div class="data-pane-label">TABLES <span class="count-badge">${formatInt(tables.length)}</span></div>
           <p class="field-hint sql-side-hint">Click a table to add its name to the query.</p>
           <div class="sql-tables" id="sqlTables">${tableItems}</div>
+          <div class="sql-recent" aria-label="Recent queries">
+            <div class="data-pane-label">RECENT <span class="count-badge">${formatInt(recent.length)}</span></div>
+            ${recent.length
+              ? `<div class="sql-recent-list" id="sqlRecentList">${recent.map((item, index) => `<button type="button" class="sql-recent-btn" data-sql-recent="${index}" title="${esc(item)}">${esc(sqlOneLine(item))}</button>`).join('')}</div>`
+              : '<p class="field-hint sql-recent-hint" id="sqlRecentHint">Queries you run show here. They stay in this browser.</p>'}
+          </div>
         </aside>
         <section class="sql-main" aria-label="SQL query and results">
           <label class="field-label" for="sqlEditorInput">Query</label>
@@ -6246,6 +6363,7 @@ async function runSqlEditor() {
   sqlUI.error = '';
   sqlUI.notice = '';
   sqlUI.saveError = '';
+  rememberSqlQuery(query);
   renderSqlEditorModal();
   try {
     const data = await postJson('/api/sql', { ...projectRequestBase(), sql: query, max_rows: 500 });
@@ -6283,6 +6401,11 @@ function bindSqlEditorModal() {
   if (saveNameInput) saveNameInput.addEventListener('input', () => { if (sqlUI) sqlUI.saveName = saveNameInput.value; });
   const saveBtn = $('#sqlSaveBtn');
   if (saveBtn) saveBtn.addEventListener('click', saveSqlResultToCatalog);
+  $$('[data-sql-recent]').forEach((btn) => btn.addEventListener('click', () => loadRecentSql(btn.dataset.sqlRecent || '')));
+  const copyBtn = $('#sqlCopyCsvBtn');
+  if (copyBtn) copyBtn.addEventListener('click', copySqlResultCsv);
+  const useStepBtn = $('#sqlUseStepBtn');
+  if (useStepBtn && !useStepBtn.disabled) useStepBtn.addEventListener('click', useSqlResultAsStep);
   $$('[data-sql-table]').forEach((btn) => btn.addEventListener('click', () => insertSqlTableName(btn.dataset.sqlTable || '')));
   const close = $('#sqlClose');
   if (close) close.addEventListener('click', () => cancelModal());
@@ -6347,7 +6470,7 @@ async function refreshSqlEditorTables() {
 
 async function openSqlEditor(prefill = '') {
   if (!state.project) return;
-  sqlUI = { tables: [], sql: typeof prefill === 'string' ? prefill : '', result: null, error: '', loading: true, running: false, saveName: 'query_result', notice: '', saveError: '', saving: false };
+  sqlUI = { tables: [], sql: typeof prefill === 'string' ? prefill : '', result: null, error: '', loading: true, running: false, saveName: 'query_result', notice: '', saveError: '', saving: false, recent: sqlRecentLoad() };
   renderSqlEditorModal();
   await refreshSqlEditorTables();
 }

@@ -768,6 +768,96 @@ def _select_project_sql(
     return _run_select(ordered, query, limit)
 
 
+def _sql_ident_tokens(query: str) -> list[tuple[int, int, str]]:
+    """Return (start, end, name) for each SQL identifier outside strings and comments."""
+    tokens: list[tuple[int, int, str]] = []
+    text = str(query or "")
+    i = 0
+    size = len(text)
+    while i < size:
+        char = text[i]
+        if char == "-" and text.startswith("--", i):
+            newline = text.find("\n", i + 2)
+            i = size if newline == -1 else newline + 1
+            continue
+        if char == "/" and text.startswith("/*", i):
+            close = text.find("*/", i + 2)
+            i = size if close == -1 else close + 2
+            continue
+        if char == "'":
+            i += 1
+            while i < size:
+                if text[i] == "'":
+                    if i + 1 < size and text[i + 1] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            continue
+        if char == '"':
+            start = i
+            i += 1
+            chars: list[str] = []
+            while i < size:
+                if text[i] == '"':
+                    if i + 1 < size and text[i + 1] == '"':
+                        chars.append('"')
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                chars.append(text[i])
+                i += 1
+            tokens.append((start, i, "".join(chars)))
+            continue
+        if char.isalpha() or char == "_":
+            start = i
+            i += 1
+            while i < size and (text[i].isalnum() or text[i] in "_$"):
+                i += 1
+            tokens.append((start, i, text[start:i]))
+            continue
+        i += 1
+    return tokens
+
+
+def sql_tables_used(query: str, table_names: list[str]) -> list[str]:
+    """Return the SQL table names from ``table_names`` that the query reads.
+
+    Names come in order of first use. Text in string literals and comments is
+    ignored, so a table name that only appears in a string does not count.
+    """
+    known = {str(name).casefold(): str(name) for name in table_names if str(name)}
+    used: list[str] = []
+    for _start, _end, ident in _sql_ident_tokens(query):
+        canonical = known.get(ident.casefold())
+        if canonical is not None and canonical not in used:
+            used.append(canonical)
+    return used
+
+
+def sql_query_for_step(query: str, table_name: str) -> str:
+    """Rewrite a SQL editor query for a SQL query step.
+
+    The SQL query step reads the previous step as the table ``input``. Every
+    reference to ``table_name`` outside strings and comments becomes ``input``.
+    """
+    target = str(table_name or "").casefold()
+    text = str(query or "")
+    if not target:
+        return text
+    parts: list[str] = []
+    last = 0
+    for start, end, ident in _sql_ident_tokens(text):
+        if ident.casefold() == target:
+            parts.append(text[last:start])
+            parts.append("input")
+            last = end
+    parts.append(text[last:])
+    return "".join(parts)
+
+
 def run_catalog_sql(
     project: dict[str, Any],
     base_dir: str,
@@ -782,7 +872,10 @@ def run_catalog_sql(
     An empty query returns the table list only. Tables come from a preview
     run of the current project: nothing is written, and steps with errors are
     skipped. The result has at most ``max_rows`` rows (default 500, capped at
-    2000); ``truncated`` says whether more rows were ready.
+    2000); ``truncated`` says whether more rows were ready. ``used_tables``
+    lists the project tables the query reads, and ``step_query`` is the query
+    with its table name changed to ``input`` when it reads one table only (for
+    the SQL query step); otherwise ``step_query`` is empty.
     """
     if not isinstance(project, dict):
         raise StepError("The project must be an object.")
@@ -798,12 +891,16 @@ def run_catalog_sql(
         "truncated": False,
         "max_rows": limit,
         "duration_ms": 0,
+        "used_tables": [],
+        "step_query": "",
     }
     if not query:
         return payload
     if not ordered:
         raise StepError("No tables are ready to query. Add a step that loads data first.")
     result, truncated, duration = _run_select(ordered, query, limit)
+    used = sql_tables_used(query, [name for name, _table in ordered])
+    step_query = sql_query_for_step(query, used[0]) if len(used) == 1 else ""
     payload.update(
         {
             "columns": list(result.columns),
@@ -811,6 +908,8 @@ def run_catalog_sql(
             "returned": len(result.rows),
             "truncated": truncated,
             "duration_ms": duration,
+            "used_tables": used,
+            "step_query": step_query,
         }
     )
     return payload

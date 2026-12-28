@@ -14,7 +14,9 @@ from pymorph.catalog import (
     list_saved_tables,
     run_catalog_sql,
     save_catalog_table,
+    sql_query_for_step,
     sql_table_names,
+    sql_tables_used,
 )
 from pymorph.projects import load_project_file
 from pymorph.runner import run_project
@@ -205,6 +207,70 @@ class CatalogSqlTests(unittest.TestCase):
         )
         self.assertEqual(counted["columns"], ["region", "orders"])
         self.assertEqual(counted["rows"], [["East", 10], ["North", 10], ["South", 10], ["West", 10]])
+
+    def test_used_tables_and_step_query_for_one_table(self):
+        single = run_catalog_sql(
+            self.project,
+            self.base,
+            'SELECT region, revenue FROM "summarize_by_region" ORDER BY revenue DESC LIMIT 2',
+        )
+        self.assertEqual(single["used_tables"], ["summarize_by_region"])
+        self.assertEqual(
+            single["step_query"],
+            "SELECT region, revenue FROM input ORDER BY revenue DESC LIMIT 2",
+        )
+
+        two = run_catalog_sql(
+            self.project,
+            self.base,
+            'SELECT r.region FROM "load_regions_csv" r JOIN "load_orders_csv" o ON o.region = r.region LIMIT 1',
+        )
+        self.assertEqual(two["used_tables"], ["load_regions_csv", "load_orders_csv"])
+        self.assertEqual(two["step_query"], "")
+
+        scalar = run_catalog_sql(self.project, self.base, "SELECT 1 AS n")
+        self.assertEqual(scalar["used_tables"], [])
+        self.assertEqual(scalar["step_query"], "")
+        empty = run_catalog_sql(self.project, self.base, "")
+        self.assertEqual(empty["used_tables"], [])
+        self.assertEqual(empty["step_query"], "")
+
+        # Strings, comments, and other identifiers do not count as tables.
+        names = ["load_regions_csv", "summarize_by_region", "input"]
+        self.assertEqual(
+            sql_tables_used("SELECT 'summarize_by_region' AS note FROM \"load_regions_csv\"", names),
+            ["load_regions_csv"],
+        )
+        self.assertEqual(
+            sql_tables_used("-- summarize_by_region\nSELECT * FROM load_regions_csv", names),
+            ["load_regions_csv"],
+        )
+        self.assertEqual(sql_tables_used("/* load_regions_csv */ SELECT 1 AS total", names), [])
+        # Case does not change the match, and repeated use counts once.
+        self.assertEqual(
+            sql_tables_used('SELECT * FROM "Load_Regions_Csv" a JOIN load_regions_csv b ON 1 = 1', names),
+            ["load_regions_csv"],
+        )
+        # Only references outside strings and comments change to input.
+        self.assertEqual(
+            sql_query_for_step(
+                'SELECT * FROM "summarize_by_region" WHERE region <> \'summarize_by_region\'',
+                "summarize_by_region",
+            ),
+            "SELECT * FROM input WHERE region <> 'summarize_by_region'",
+        )
+        self.assertEqual(
+            sql_query_for_step(
+                "SELECT SUM(revenue) FROM summarize_by_region -- summarize_by_region",
+                "summarize_by_region",
+            ),
+            "SELECT SUM(revenue) FROM input -- summarize_by_region",
+        )
+        self.assertEqual(sql_query_for_step("SELECT * FROM input", "input"), "SELECT * FROM input")
+        self.assertEqual(
+            sql_query_for_step('SELECT * FROM "load_regions_csv"', ""),
+            'SELECT * FROM "load_regions_csv"',
+        )
 
     def test_row_limit_and_truncated_flag(self):
         payload = run_catalog_sql(self.project, self.base, 'SELECT * FROM "join_orders_with_regions"', max_rows=5)
@@ -934,6 +1000,9 @@ class LicenseAndDocsTests(unittest.TestCase):
             "Remove version",
             "Remove saved table",
             "confirm",
+            "Copy CSV",
+            "Use as SQL step",
+            "Recent",
         ):
             self.assertIn(phrase, readme, f"README is missing: {phrase}")
         for phrase in (
@@ -942,6 +1011,9 @@ class LicenseAndDocsTests(unittest.TestCase):
             "**SQL editor.**",
             "**Saved catalog tables and versions.**",
             "**Remove saved catalog tables and versions.**",
+            "**SQL editor extras.**",
+            "used_tables",
+            "step_query",
             "POST /api/catalog",
             "POST /api/catalog/save",
             "POST /api/catalog/delete",
@@ -959,6 +1031,8 @@ class LicenseAndDocsTests(unittest.TestCase):
             "Done when",
             "POST /api/catalog/save",
             "POST /api/catalog/delete",
+            "SQL editor extras",
+            "used_tables",
         ):
             self.assertIn(phrase, roadmap, f"ROADMAP is missing: {phrase}")
         for phrase in (
@@ -974,6 +1048,9 @@ class LicenseAndDocsTests(unittest.TestCase):
             "MIT License",
             "summarize_by_region",
             "LIMIT 100",
+            "Copy CSV",
+            "Use as SQL step",
+            "Recent",
         ):
             self.assertIn(phrase, tutorial, f"Tutorial is missing: {phrase}")
 

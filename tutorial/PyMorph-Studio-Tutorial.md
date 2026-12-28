@@ -1802,8 +1802,10 @@ A plugin step runs a Python function from a `.py` file inside the project folder
 2. Each step output gets a SQL table name from its step name: lower-case letters, numbers, and single underscores, such as `summarize_by_region`. Repeated names get `_2`, `_3`, and so on. A step with no name uses its type name, such as `filter_rows`. The catalog shows the SQL table name for each table.
 3. The editor fills a starter query for the last table: `SELECT * FROM "summarize_by_region" LIMIT 100;`. Change it, then press **Run query** or Ctrl+Enter. The result shows the row count, the time, and up to 500 rows. A longer result says that the rows are cut off at the limit.
 4. The SQL editor only reads. It runs the current project in preview mode, so export steps, database writes, and API send steps do not run. The query cannot read files from disk. Use one SELECT statement (or `WITH ... SELECT`). Write statements, `COPY`, `ATTACH`, and `EXPORT` show an error.
-5. To put a query inside the workflow, use the **SQL query** step instead. That step runs over the previous step with the table name `input`.
-6. In the catalog, **Query in SQL editor** opens the editor with a query for the selected table.
+5. Click **Copy CSV** to copy the shown rows as CSV text with one header row, ready to paste in a spreadsheet. The copy uses the rows shown, up to 500.
+6. The queries you run stay in **Recent** on the left side of the editor in this browser. Click one to put it back in the editor. They stay after you close the editor or reload the app.
+7. To put a query inside the workflow, click **Use as SQL step**. It works when the query reads one table. PyMorph adds a **SQL query** step after that table's step, with the query filled in and the table name changed to `input` (the previous step). A query that reads two or more tables cannot become a SQL step: add a **SQL query** step by hand instead.
+8. In the catalog, **Query in SQL editor** opens the editor with a query for the selected table.
 
 ### Save catalog tables and versions
 

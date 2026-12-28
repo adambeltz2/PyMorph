@@ -1215,6 +1215,114 @@ class BrowserFollowupUITests(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
 
+    def test_sql_editor_recent_csv_and_step_ui(self):
+        page = self.page
+        self.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=self.base)
+
+        # Open the SQL editor: no recent queries yet.
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+            page.click("#sqlBtn")
+        page.wait_for_selector("#modalRoot .sql-modal")
+        page.wait_for_selector("#modalRoot [data-sql-table]")
+        self.assertEqual(page.locator("#modalRoot [data-sql-recent]").count(), 0)
+        self.assertIn("Queries you run show here", page.inner_text("#modalRoot .sql-recent"))
+
+        # Run a query over one table: recent list, Copy CSV, and Use as SQL step turn on.
+        query = 'SELECT region, revenue FROM "summarize_by_region" ORDER BY revenue DESC LIMIT 2;'
+        page.fill("#sqlEditorInput", query)
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST") as run_info:
+            page.click("#sqlRunBtn")
+        self.assertEqual(run_info.value.status, 200)
+        page.wait_for_selector("#sqlResult .diff-table tbody tr")
+        self.assertEqual(page.locator("#modalRoot [data-sql-recent]").count(), 1)
+        self.assertIn("RECENT", page.inner_text("#modalRoot .sql-recent"))
+        self.assertIn("summarize_by_region", page.locator("#modalRoot [data-sql-recent='0']").inner_text())
+
+        # Copy CSV copies the header row and the shown rows.
+        page.click("#modalRoot #sqlCopyCsvBtn")
+        page.wait_for_function("() => document.querySelector('#toastRoot')?.innerText.includes('Copied 2 rows as CSV.')")
+        copied = page.evaluate("() => navigator.clipboard.readText()")
+        lines = copied.split("\r\n")
+        self.assertEqual(lines[0], "region,revenue")
+        self.assertTrue(lines[1].startswith("West,"))
+        self.assertTrue(lines[2].startswith("East,"))
+        self.assertEqual(lines[3], "")
+        self.assertEqual(len(lines), 4)
+
+        # Use as SQL step is on and explains the table and the step it follows.
+        self.assertIsNone(page.get_attribute("#modalRoot #sqlUseStepBtn", "disabled"))
+        hint = page.inner_text("#modalRoot #sqlUseStepHint")
+        self.assertIn("Summarize by region", hint)
+        self.assertIn("summarize_by_region", hint)
+        self.assertIn("input", hint)
+
+        # Two tables: Use as SQL step stays off with a clear reason.
+        page.fill(
+            "#sqlEditorInput",
+            'SELECT r.region FROM "load_regions_csv" r JOIN "load_orders_csv" o ON o.region = r.region LIMIT 1;',
+        )
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+            page.click("#sqlRunBtn")
+        page.wait_for_function("() => document.querySelector('#sqlUseStepHint')?.innerText.includes('reads 2 tables')")
+        self.assertIsNotNone(page.get_attribute("#modalRoot #sqlUseStepBtn", "disabled"))
+        self.assertEqual(page.locator("#modalRoot [data-sql-recent]").count(), 2)
+
+        # A query with no table: Use as SQL step stays off too.
+        page.fill("#sqlEditorInput", "SELECT 1 AS n;")
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+            page.click("#sqlRunBtn")
+        page.wait_for_function(
+            "() => document.querySelector('#sqlUseStepHint')?.innerText.includes('works when the query reads one table') && !document.querySelector('#sqlUseStepHint')?.innerText.includes('reads 2')"
+        )
+        self.assertIsNotNone(page.get_attribute("#modalRoot #sqlUseStepBtn", "disabled"))
+        self.assertEqual(page.locator("#modalRoot [data-sql-recent]").count(), 3)
+        self.assertIn("SELECT 1 AS n;", page.locator("#modalRoot [data-sql-recent='0']").inner_text())
+
+        # Click a recent query to put it back in the editor.
+        page.locator("#modalRoot [data-sql-recent='2']").click()
+        self.assertEqual(page.input_value("#sqlEditorInput"), query)
+
+        # Recent queries survive closing the editor and reloading the app.
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        self.assertEqual(page.evaluate("() => JSON.parse(localStorage.getItem('pymorph:sql-recent') || '[]').length"), 3)
+        page.reload(wait_until="load")
+        page.wait_for_selector(".step-link")
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+            page.click("#sqlBtn")
+        page.wait_for_selector("#modalRoot [data-sql-table]")
+        self.assertEqual(page.locator("#modalRoot [data-sql-recent]").count(), 3)
+        page.locator("#modalRoot [data-sql-recent='2']").click()
+        self.assertEqual(page.input_value("#sqlEditorInput"), query)
+
+        # Run the one-table query and add it as a SQL step.
+        with page.expect_response(lambda r: "/api/sql" in r.url and r.request.method == "POST"):
+            page.click("#sqlRunBtn")
+        page.wait_for_selector("#modalRoot #sqlUseStepBtn:not([disabled])")
+        page.wait_for_function("() => document.querySelector('#sqlUseStepHint')?.innerText.includes('Summarize by region')")
+        page.click("#modalRoot #sqlUseStepBtn")
+        page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        page.wait_for_function(
+            "() => { const steps = state.project.steps; const index = steps.findIndex((item) => item.type === 'sql'); return index > 0 && steps.length === 9 && state.selectedId === steps[index].id; }"
+        )
+        added = page.evaluate(
+            """() => {
+                const steps = state.project.steps;
+                const index = steps.findIndex((item) => item.type === 'sql');
+                return { name: steps[index].name, query: steps[index].config.query, prev: steps[index - 1].name };
+            }"""
+        )
+        self.assertEqual(added["prev"], "Summarize by region")
+        self.assertEqual(added["name"], "SQL query")
+        self.assertEqual(added["query"], "SELECT region, revenue FROM input ORDER BY revenue DESC LIMIT 2;")
+        self.assertEqual(page.input_value("#sqlQuery"), added["query"])
+        self.assertIn("Added the SQL step", page.inner_text("#toastRoot"))
+        # The new step previews its rows: the two top regions in revenue order.
+        page.wait_for_function("() => document.querySelector('#previewBody')?.innerText.includes('West')")
+        preview_text = page.inner_text("#previewBody")
+        self.assertIn("East", preview_text)
+        self.assertLess(preview_text.find("West"), preview_text.find("East"))
+
     def test_remove_saved_catalog_table_and_version_ui(self):
         page = self.page
 
