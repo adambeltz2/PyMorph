@@ -4,7 +4,9 @@ The catalog lists the tables a project produces. Each step output gets a
 stable SQL name from the step name, plus columns, a preview, and lineage.
 The catalog can also save a step table or a SQL result as a Parquet copy
 under ``.pymorph_data/catalog``. Each save adds a version, so a table
-stays after a reload and older copies remain.
+stays after a reload and older copies remain. A wider catalog scope lists
+the tables from the saved projects in ``projects/``, and a search finds
+tables by table, project, or column name.
 
 The SQL editor runs one SELECT over those tables in DuckDB. Nothing is
 written: exports stay off, and external access is turned off, so a query
@@ -25,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from .databases import _ensure_duckdb_select, _require_duckdb, _rows_to_table, _statement_error_hint
-from .projects import DEFAULT_STEP_NAMES
+from .projects import DEFAULT_STEP_NAMES, load_project_file
 from .runner import SOURCE_LIKE_STEPS, column_stats, run_project
 from .runtime import data_dir
 from .sources import _require_pyarrow, _write_parquet_file
@@ -131,6 +133,33 @@ def _params(params: Any) -> dict[str, Any] | None:
     return params if isinstance(params, dict) else None
 
 
+def _catalog_entry_matches(entry: dict[str, Any], needle: str, *, project_name: str = "") -> bool:
+    """Return True when a table or project name, or a column name, contains ``needle``."""
+    if not needle:
+        return True
+    texts: list[str] = [
+        str(entry.get("name") or ""),
+        str(entry.get("sql_name") or ""),
+        str(project_name or ""),
+    ]
+    texts.extend(str(column) for column in (entry.get("columns") or []))
+    for stat in entry.get("column_stats") or []:
+        if isinstance(stat, dict):
+            texts.append(str(stat.get("name") or ""))
+    return any(needle in text.casefold() for text in texts if text)
+
+
+def _saved_table_matches(item: dict[str, Any], needle: str) -> bool:
+    """Return True when a saved table name, SQL name, or column matches ``needle``."""
+    if not needle:
+        return True
+    texts: list[str] = [str(item.get("name") or ""), str(item.get("sql_name") or "")]
+    for version in item.get("versions") or []:
+        if isinstance(version, dict):
+            texts.extend(str(column) for column in (version.get("columns") or []))
+    return any(needle in text.casefold() for text in texts if text)
+
+
 def build_catalog(
     project: dict[str, Any],
     base_dir: str,
@@ -138,12 +167,15 @@ def build_catalog(
     params: Any = None,
     project_path: str | None = None,
     preview_rows: int = 10,
+    search: str = "",
 ) -> dict[str, Any]:
     """Run the project in preview mode and describe every step output.
 
     Exports do not run. Steps with errors have no table and are listed in
     ``errors`` instead. Steps that are turned off pass rows through and keep
-    their entry with ``disabled: true``.
+    their entry with ``disabled: true``. A non-empty ``search`` keeps only
+    live and saved tables whose table name, SQL name, project name, or column
+    name contains the text (case-insensitive).
     """
     if not isinstance(project, dict):
         raise StepError("The project must be an object.")
@@ -217,6 +249,13 @@ def build_catalog(
             }
         entries.append(entry)
     saved = list_saved_tables(project_path, preview_rows=limit)
+    needle = str(search or "").strip().casefold()
+    total_entries = len(entries)
+    total_saved = len(saved)
+    if needle:
+        project_name = str(project.get("name") or "")
+        entries = [entry for entry in entries if _catalog_entry_matches(entry, needle, project_name=project_name)]
+        saved = [item for item in saved if _saved_table_matches(item, needle)]
     return {
         "ok": bool(run.get("ok")),
         "project": str(project.get("name") or ""),
@@ -224,12 +263,115 @@ def build_catalog(
         "errors": errors,
         "saved": saved,
         "saved_count": len(saved),
+        "total_saved_count": total_saved,
         "table_count": len(entries),
+        "total_table_count": total_entries,
+        "matched_count": len(entries),
         "step_count": len(steps),
         "error_count": int(run.get("error_count") or 0),
         "preview_rows": limit,
         "duration_ms": run.get("duration_ms", 0),
         "exported": run.get("exported", []),
+        "search": str(search or "").strip(),
+    }
+
+
+def catalog_across_projects(
+    folders: list[Any],
+    *,
+    search: str = "",
+    preview_rows: int = 10,
+) -> dict[str, Any]:
+    """Run the saved projects in the given folders in preview mode for the catalog.
+
+    Each folder is scanned for ``*.pymorph`` files, the same way the run
+    dashboard finds projects. Every project gets its own preview run; a
+    project that fails to load is listed with ``ok: false`` and a clear
+    error, and the other projects still show their tables. A non-empty ``search`` keeps only
+    tables whose table name, SQL name, project name, or column name contains
+    the text (case-insensitive).
+    """
+    limit = max(1, min(int(preview_rows or 10), CATALOG_MAX_PREVIEW_ROWS))
+    needle = str(search or "").strip().casefold()
+    found: dict[str, Path] = {}
+    for base in folders or []:
+        try:
+            candidates = sorted(Path(base).expanduser().glob("*.pymorph"))
+        except OSError:
+            continue
+        for candidate in candidates:
+            try:
+                if candidate.is_file():
+                    found.setdefault(str(candidate.resolve()), candidate.resolve())
+            except OSError:
+                continue
+    projects: list[dict[str, Any]] = []
+    for path in sorted(found.values(), key=lambda item: (item.name.casefold(), str(item))):
+        item: dict[str, Any] = {
+            "path": str(path),
+            "name": path.stem,
+            "ok": False,
+            "error": "",
+            "entries": [],
+            "errors": [],
+            "table_count": 0,
+            "total_table_count": 0,
+            "step_count": 0,
+            "duration_ms": 0,
+        }
+        try:
+            project = load_project_file(str(path))
+        except Exception as exc:
+            detail = str(exc).strip() or exc.__class__.__name__
+            item["error"] = f"Could not load the project: {detail}"
+            projects.append(item)
+            continue
+        item["name"] = str(project.get("name") or "").strip() or path.stem
+        try:
+            catalog = build_catalog(
+                project,
+                str(path.parent),
+                project_path=str(path),
+                preview_rows=limit,
+            )
+        except Exception as exc:
+            detail = str(exc).strip() or exc.__class__.__name__
+            item["error"] = f"Could not run the project preview: {detail}"
+            projects.append(item)
+            continue
+        all_entries = catalog["entries"]
+        matched = [
+            entry
+            for entry in all_entries
+            if _catalog_entry_matches(entry, needle, project_name=item["name"])
+        ]
+        for entry in matched:
+            entry["project_name"] = item["name"]
+            entry["project_path"] = str(path)
+        item.update(
+            {
+                "ok": True,
+                "entries": matched,
+                "errors": catalog["errors"],
+                "table_count": len(matched),
+                "total_table_count": len(all_entries),
+                "step_count": catalog["step_count"],
+                "duration_ms": catalog["duration_ms"],
+            }
+        )
+        projects.append(item)
+    matched_total = sum(int(item["table_count"]) for item in projects)
+    total_tables = sum(int(item["total_table_count"]) for item in projects)
+    return {
+        "ok": True,
+        "scope": "projects",
+        "search": str(search or "").strip(),
+        "projects": projects,
+        "project_count": len(projects),
+        "loaded_count": sum(1 for item in projects if item["ok"]),
+        "failed_count": sum(1 for item in projects if not item["ok"]),
+        "table_count": matched_total,
+        "total_table_count": total_tables,
     }
 
 

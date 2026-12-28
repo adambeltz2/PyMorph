@@ -252,7 +252,8 @@ class AppServer:
     """Start a temporary copy of the app for browser tests.
 
     Copies static/, examples/, tutorial/, and CHANGELOG.md into a temp home,
-    starts app.py on a free port with a temp data folder, and waits for health.
+    makes an empty projects/ folder there, starts app.py on a free port with a
+    temp data folder, and waits for health.
     """
 
     def __init__(self, env: dict[str, Any] | None = None) -> None:
@@ -277,6 +278,7 @@ class AppServer:
                 home / name,
                 ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pymorph_state.json", "exports"),
             )
+        (home / "projects").mkdir()
         shutil.copy2(ROOT / "CHANGELOG.md", home / "CHANGELOG.md")
         self.home = home
         self._data_tmp = tempfile.TemporaryDirectory()

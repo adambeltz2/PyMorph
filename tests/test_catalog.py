@@ -10,6 +10,7 @@ from pathlib import Path
 
 from pymorph.catalog import (
     build_catalog,
+    catalog_across_projects,
     delete_saved_catalog,
     list_saved_tables,
     run_catalog_sql,
@@ -371,6 +372,183 @@ class CatalogSqlTests(unittest.TestCase):
             self.assertEqual(default["rows"], [[2]])
             override = run_catalog_sql(project, str(root), 'SELECT COUNT(*) AS n FROM "keep_big"', params={"min_amount": "10"})
             self.assertEqual(override["rows"], [[1]])
+
+
+class CatalogProjectsTests(unittest.TestCase):
+    def setUp(self):
+        self.project = load_project_file(str(DEMO))
+        self.base = str(DEMO_BASE)
+
+    def make_project(self, folder: Path, file_name: str, name: str, csv_name: str, csv_text: str, step_name: str) -> Path:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / csv_name).write_text(csv_text, encoding="utf-8")
+        project = {
+            "name": name,
+            "steps": [
+                {"id": "load", "type": "source", "name": step_name, "config": {"path": csv_name, "format": "csv"}},
+            ],
+        }
+        path = folder / file_name
+        path.write_text(json.dumps(project), encoding="utf-8")
+        return path
+
+    def test_search_matches_table_names_and_column_names(self):
+        by_column = build_catalog(self.project, self.base, search="unit_price")
+        self.assertEqual(
+            [entry["sql_name"] for entry in by_column["entries"]],
+            ["load_orders_csv", "join_orders_with_regions", "keep_paid_orders", "calculate_revenue"],
+        )
+        self.assertEqual(by_column["table_count"], 4)
+        self.assertEqual(by_column["total_table_count"], 8)
+        self.assertEqual(by_column["matched_count"], 4)
+        self.assertEqual(by_column["search"], "unit_price")
+
+        by_name = build_catalog(self.project, self.base, search="SUMMARIZE BY REGION")
+        self.assertEqual([entry["sql_name"] for entry in by_name["entries"]], ["summarize_by_region"])
+        by_sql_name = build_catalog(self.project, self.base, search="sort_by")
+        self.assertEqual([entry["sql_name"] for entry in by_sql_name["entries"]], ["sort_by_revenue"])
+
+        none = build_catalog(self.project, self.base, search="zzz_no_match")
+        self.assertEqual(none["entries"], [])
+        self.assertEqual(none["saved"], [])
+        self.assertEqual(none["table_count"], 0)
+        self.assertEqual(none["total_table_count"], 8)
+
+    def test_search_filters_saved_tables_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with env_overrides(PYMORPH_DATA_DIR=str(root / "data")):
+                project_path = str(root / "search_saved.pymorph")
+                save_catalog_table(
+                    self.project,
+                    self.base,
+                    source={"kind": "sql", "sql": 'SELECT region AS zone, revenue AS total FROM "summarize_by_region"'},
+                    name="Zone totals",
+                    project_path=project_path,
+                )
+                by_zone = build_catalog(self.project, self.base, project_path=project_path, search="zone")
+                self.assertEqual(by_zone["entries"], [])
+                self.assertEqual([item["sql_name"] for item in by_zone["saved"]], ["zone_totals"])
+                self.assertEqual(by_zone["saved_count"], 1)
+                self.assertEqual(by_zone["total_saved_count"], 1)
+
+                by_manager = build_catalog(self.project, self.base, project_path=project_path, search="manager")
+                self.assertEqual(by_manager["saved"], [])
+                self.assertEqual(by_manager["saved_count"], 0)
+                self.assertEqual(by_manager["total_saved_count"], 1)
+                self.assertEqual(by_manager["table_count"], 7)
+
+    def test_catalog_across_projects_lists_tables_and_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            projects = root / "projects"
+            alpha = self.make_project(
+                projects, "alpha.pymorph", "Alpha Sales", "alpha.csv", "region,manager\nWest,Mai\nEast,Ana\n", "Load alpha"
+            )
+            self.make_project(
+                projects, "beta.pymorph", "Beta Orders", "beta.csv", "order_id,status_code\n1,ok\n", "Load beta"
+            )
+            broken = projects / "broken.pymorph"
+            broken.write_text("{not valid json", encoding="utf-8")
+            (projects / "notes.txt").write_text("ignore me", encoding="utf-8")
+
+            payload = catalog_across_projects([projects])
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["scope"], "projects")
+            self.assertEqual(payload["search"], "")
+            self.assertEqual(payload["project_count"], 3)
+            self.assertEqual(payload["loaded_count"], 2)
+            self.assertEqual(payload["failed_count"], 1)
+            self.assertEqual(payload["table_count"], 2)
+            self.assertEqual(payload["total_table_count"], 2)
+            self.assertEqual([item["name"] for item in payload["projects"]], ["Alpha Sales", "Beta Orders", "broken"])
+
+            alpha_item = payload["projects"][0]
+            self.assertTrue(alpha_item["ok"])
+            self.assertEqual(alpha_item["path"], str(alpha.resolve()))
+            self.assertEqual(alpha_item["table_count"], 1)
+            entry = alpha_item["entries"][0]
+            self.assertEqual(entry["sql_name"], "load_alpha")
+            self.assertEqual(entry["columns"], ["region", "manager"])
+            self.assertEqual(entry["project_name"], "Alpha Sales")
+            self.assertEqual(entry["project_path"], str(alpha.resolve()))
+
+            broken_item = payload["projects"][2]
+            self.assertFalse(broken_item["ok"])
+            self.assertEqual(broken_item["entries"], [])
+            self.assertEqual(broken_item["path"], str(broken.resolve()))
+            self.assertIn("Could not load the project", broken_item["error"])
+            self.assertIn("not a valid project file", broken_item["error"])
+
+            # Search finds a column in one project and keeps the failed project listed.
+            by_column = catalog_across_projects([projects], search="manager")
+            self.assertEqual(by_column["table_count"], 1)
+            self.assertEqual(by_column["total_table_count"], 2)
+            self.assertEqual(by_column["failed_count"], 1)
+            found = {
+                item["name"]: [entry["sql_name"] for entry in item["entries"]]
+                for item in by_column["projects"]
+                if item["ok"]
+            }
+            self.assertEqual(found, {"Alpha Sales": ["load_alpha"], "Beta Orders": []})
+            other = catalog_across_projects([projects], search="STATUS_CODE")
+            self.assertEqual(
+                [entry["sql_name"] for item in other["projects"] if item["ok"] for entry in item["entries"]],
+                ["load_beta"],
+            )
+            # Search matches the project name too.
+            by_project = catalog_across_projects([projects], search="beta")
+            self.assertEqual(
+                [entry["sql_name"] for item in by_project["projects"] if item["ok"] for entry in item["entries"]],
+                ["load_beta"],
+            )
+            none = catalog_across_projects([projects], search="no_such_column")
+            self.assertEqual(none["table_count"], 0)
+            self.assertEqual(none["total_table_count"], 2)
+            self.assertEqual(none["failed_count"], 1)
+
+    def test_catalog_across_projects_handles_empty_and_missing_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            missing = catalog_across_projects([root / "missing"])
+            self.assertTrue(missing["ok"])
+            self.assertEqual(missing["projects"], [])
+            self.assertEqual(missing["project_count"], 0)
+            self.assertEqual(missing["table_count"], 0)
+            empty_dir = root / "projects"
+            empty_dir.mkdir()
+            empty = catalog_across_projects([empty_dir])
+            self.assertEqual(empty["projects"], [])
+            self.assertEqual(empty["failed_count"], 0)
+
+    def test_catalog_across_projects_reports_project_step_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            projects = root / "projects"
+            projects.mkdir()
+            (projects / "no_data.pymorph").write_text(
+                json.dumps(
+                    {
+                        "name": "Missing data",
+                        "steps": [
+                            {
+                                "id": "load",
+                                "type": "source",
+                                "name": "Load missing",
+                                "config": {"path": "missing.csv", "format": "csv"},
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            payload = catalog_across_projects([projects])
+            self.assertEqual(payload["loaded_count"], 1)
+            item = payload["projects"][0]
+            self.assertTrue(item["ok"])
+            self.assertEqual(item["entries"], [])
+            self.assertEqual(item["table_count"], 0)
+            self.assertEqual(item["errors"][0]["name"], "Load missing")
 
 
 class SavedCatalogTests(unittest.TestCase):
@@ -810,6 +988,74 @@ class CatalogServerTests(server_tests.ServerTestCase):
             self.assertEqual(status, 400)
             self.assertIn("project object", bad_catalog["error"])
 
+    def test_catalog_projects_scope_search_and_route(self):
+        from unittest import mock
+
+        from pymorph import server as server_module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            app_root = Path(tmp)
+            projects = app_root / "projects"
+            projects.mkdir()
+            (projects / "alpha.csv").write_text("region,manager\nWest,Mai\n", encoding="utf-8")
+            (projects / "alpha.pymorph").write_text(
+                json.dumps(
+                    {
+                        "name": "Alpha Sales",
+                        "steps": [
+                            {
+                                "id": "load_alpha",
+                                "type": "source",
+                                "name": "Load alpha",
+                                "config": {"path": "alpha.csv", "format": "csv"},
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (projects / "broken.pymorph").write_text("{not valid json", encoding="utf-8")
+
+            with env_overrides(PYMORPH_DATA_DIR=str(self.tmp / "data")), mock.patch.object(
+                server_module, "APP_ROOT", app_root
+            ):
+                status, payload = self.request("POST", "/api/catalog", {"scope": "projects", "preview_rows": 3})
+                self.assertEqual(status, 200)
+                self.assertEqual(payload["scope"], "projects")
+                self.assertEqual(payload["project_count"], 2)
+                self.assertEqual(payload["loaded_count"], 1)
+                self.assertEqual(payload["failed_count"], 1)
+                self.assertEqual(payload["table_count"], 1)
+                alpha = next(item for item in payload["projects"] if item["ok"])
+                self.assertEqual(alpha["name"], "Alpha Sales")
+                self.assertEqual(alpha["path"], "projects/alpha.pymorph")
+                self.assertEqual(alpha["entries"][0]["project_path"], "projects/alpha.pymorph")
+                self.assertEqual(alpha["entries"][0]["project_name"], "Alpha Sales")
+                broken = next(item for item in payload["projects"] if not item["ok"])
+                self.assertEqual(broken["path"], "projects/broken.pymorph")
+                self.assertIn("Could not load the project", broken["error"])
+
+                status, searched = self.request("POST", "/api/catalog", {"scope": "projects", "search": "manager"})
+                self.assertEqual(status, 200)
+                self.assertEqual(searched["search"], "manager")
+                self.assertEqual(searched["table_count"], 1)
+                status, none = self.request("POST", "/api/catalog", {"scope": "projects", "search": "zzz"})
+                self.assertEqual(status, 200)
+                self.assertEqual(none["table_count"], 0)
+                self.assertEqual(none["failed_count"], 1)
+
+            # The current project scope uses the same search field.
+            with env_overrides(PYMORPH_DATA_DIR=str(self.tmp / "data")):
+                base = {"project": self.state["project"], "project_dir": self.state["project_dir"]}
+                status, filtered = self.request("POST", "/api/catalog", {**base, "search": "unit_price"})
+                self.assertEqual(status, 200)
+                self.assertEqual(filtered["search"], "unit_price")
+                self.assertEqual(filtered["table_count"], 4)
+                self.assertEqual(filtered["total_table_count"], 8)
+                status, bad_scope = self.request("POST", "/api/catalog", {"scope": "weird"})
+                self.assertEqual(status, 400)
+                self.assertIn("project object", bad_scope["error"])
+
     def test_catalog_save_route_keeps_versions(self):
         base = {
             "project": self.state["project"],
@@ -1003,6 +1249,9 @@ class LicenseAndDocsTests(unittest.TestCase):
             "Copy CSV",
             "Use as SQL step",
             "Recent",
+            "Saved projects (projects/)",
+            "Scope",
+            "Search",
         ):
             self.assertIn(phrase, readme, f"README is missing: {phrase}")
         for phrase in (
@@ -1014,6 +1263,8 @@ class LicenseAndDocsTests(unittest.TestCase):
             "**SQL editor extras.**",
             "used_tables",
             "step_query",
+            "**Catalog across projects and search.**",
+            "failed_count",
             "POST /api/catalog",
             "POST /api/catalog/save",
             "POST /api/catalog/delete",
@@ -1033,6 +1284,8 @@ class LicenseAndDocsTests(unittest.TestCase):
             "POST /api/catalog/delete",
             "SQL editor extras",
             "used_tables",
+            "Catalog across projects and search",
+            "Saved projects (projects/)",
         ):
             self.assertIn(phrase, roadmap, f"ROADMAP is missing: {phrase}")
         for phrase in (
@@ -1051,6 +1304,8 @@ class LicenseAndDocsTests(unittest.TestCase):
             "Copy CSV",
             "Use as SQL step",
             "Recent",
+            "### Catalog across projects and search",
+            "Saved projects (projects/)",
         ):
             self.assertIn(phrase, tutorial, f"Tutorial is missing: {phrase}")
 

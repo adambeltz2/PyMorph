@@ -1796,6 +1796,13 @@ A plugin step runs a Python function from a `.py` file inside the project folder
 2. Click **Catalog** in the top bar to see every table the project makes in one place. Pick a table on the left to see its first rows, its columns and column summary (type, empty values, distinct values, minimum, and maximum), and its lineage: the steps that feed it, the steps that use it, and the file or table that Run writes.
 3. **Open step** selects that step in the workflow. **Refresh** reads the current project again. Steps that are turned off pass rows through and stay in the list with a note; steps with errors are listed above the tables with the step name and error text.
 
+### Catalog across projects and search
+
+1. Open **Catalog** and pick **Saved projects (projects/)** in **Scope** to see the tables from every project file in the `projects/` folder. The left side groups the tables by project, and each table opens with its preview rows and columns. Like the **Dashboard** list, it reads each `*.pymorph` file in `projects/`. This scope shows live step tables.
+2. If a project file cannot be loaded, the catalog shows its path and a clear error, such as `Could not load the project: This is not a valid project file`. The other projects still show their tables.
+3. Type in **Search** to filter tables by table name, SQL name, or column name. For example, `unit_price` finds the tables that carry that column, and `manager` finds every table with a `manager` column. In **Saved projects** scope, search also matches the project name. Click **Clear** to remove the search.
+4. Search also works in **This project** scope, where it filters the live step tables and the saved tables. Pick **This project** in **Scope** to save tables, remove saved versions, or open a table in the SQL editor.
+
 ### Query project tables in the SQL editor
 
 1. Click **SQL** in the top bar. The left side lists the tables from the current project with their row counts and columns. Click a table name to add it to the query.

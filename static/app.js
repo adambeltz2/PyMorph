@@ -5719,9 +5719,9 @@ function sampleTableHtml(columns, rows, { rowNumbers = false } = {}) {
   return `<div class="diff-table-wrap"><table class="diff-table sample-table">${head}${body}</table></div>`;
 }
 
-function catalogNamesMap(entries) {
+function catalogNamesMap(entries, includeOpenProject = true) {
   const names = {};
-  const steps = state.project && Array.isArray(state.project.steps) ? state.project.steps : [];
+  const steps = includeOpenProject && state.project && Array.isArray(state.project.steps) ? state.project.steps : [];
   steps.forEach((step) => { names[step.id] = step.name || metaFor(step.type).label; });
   (entries || []).forEach((entry) => { names[entry.step_id] = entry.name; });
   return names;
@@ -5747,9 +5747,11 @@ function catalogExportText(entry) {
   return `${exp.written ? 'Wrote' : 'Writes on Run'} ${esc(target)}`;
 }
 
-function catalogDetailHtml(entry, allEntries) {
-  const names = catalogNamesMap(allEntries);
-  const canSave = Boolean(state.path);
+function catalogDetailHtml(entry, allEntries, options = {}) {
+  const projectPath = entry.project_path || '';
+  const isCurrentProject = options.isCurrentProject != null ? Boolean(options.isCurrentProject) : !projectPath;
+  const names = catalogNamesMap(allEntries, isCurrentProject);
+  const canSave = Boolean(state.path) && isCurrentProject;
   const saving = Boolean(catalogUI && catalogUI.saving);
   const namePills = (ids) => {
     const list = Array.isArray(ids) ? ids : [];
@@ -5766,6 +5768,7 @@ function catalogDetailHtml(entry, allEntries) {
       <div class="catalog-detail-title">
         <h4>${esc(entry.name)}</h4>
         <div class="catalog-meta">
+          ${entry.project_name ? `<span class="catalog-badge saved">${esc(entry.project_name)}</span>` : ''}
           <span class="catalog-badge">${esc(entry.type_label)}</span>
           <span class="catalog-badge">Step ${entry.index + 1}</span>
           <span class="catalog-badge">${plural(entry.row_count, 'row', 'rows')} · ${plural(entry.col_count, 'column', 'columns')}</span>
@@ -5773,13 +5776,16 @@ function catalogDetailHtml(entry, allEntries) {
         </div>
       </div>
       <div class="catalog-detail-actions">
-        <button type="button" class="btn btn-secondary btn-compact" id="catalogGoStepBtn">${icon('columns', 14)} Open step</button>
+        ${isCurrentProject
+          ? `<button type="button" class="btn btn-secondary btn-compact" id="catalogGoStepBtn">${icon('columns', 14)} Open step</button>
         ${canSave
           ? `<button type="button" class="btn btn-primary btn-compact" id="catalogSaveBtn" data-save-step="${esc(entry.step_id)}" ${saving ? 'disabled' : ''}>${icon('save', 14)} ${saving ? 'Saving…' : 'Save to catalog'}</button>`
           : `<button type="button" class="btn btn-primary btn-compact" id="catalogSaveBtn" disabled title="Save the project file before you save a catalog table.">${icon('save', 14)} Save to catalog</button>`}
-        ${entry.col_count > 0 ? `<button type="button" class="btn btn-secondary btn-compact" id="catalogQueryBtn" data-query-table="${esc(entry.sql_name)}">${icon('code', 14)} Query in SQL editor</button>` : ''}
+        ${entry.col_count > 0 ? `<button type="button" class="btn btn-secondary btn-compact" id="catalogQueryBtn" data-query-table="${esc(entry.sql_name)}">${icon('code', 14)} Query in SQL editor</button>` : ''}`
+          : `<span class="field-hint catalog-other-hint">Open <code>${esc(projectPath)}</code> to query or save this table.</span>`}
       </div>
     </div>
+    ${projectPath ? `<p class="catalog-sqlname catalog-project-ref">Project: <code>${esc(projectPath)}</code></p>` : ''}
     <p class="catalog-sqlname">SQL table name: <code>${esc(entry.sql_name)}</code></p>
     ${Array.isArray(entry.warnings) && entry.warnings.length ? callout(esc(entry.warnings[0]), 'warn', 'info') : ''}
     <div class="catalog-section">
@@ -5857,18 +5863,90 @@ function catalogSavedDetailHtml(item) {
   </div>`;
 }
 
+function catalogItemHtml(entry, selected) {
+  const isSelected = Boolean(selected && entry.step_id === selected.step_id && (entry.project_path || '') === (selected.project_path || ''));
+  return `<button type="button" class="catalog-item ${isSelected ? 'is-selected' : ''}" data-catalog-step="${esc(entry.step_id)}" data-catalog-project="${esc(entry.project_path || '')}" aria-pressed="${isSelected ? 'true' : 'false'}">
+      <span class="catalog-item-name">${esc(entry.name)}</span>
+      <span class="catalog-item-sql">${esc(entry.sql_name)}</span>
+      <span class="catalog-item-meta">${plural(entry.row_count, 'row', 'rows')} · ${plural(entry.col_count, 'column', 'columns')}</span>
+    </button>`;
+}
+
+function catalogProjectScopeHtml(ui, entries, search) {
+  const projects = Array.isArray(ui.projects) ? ui.projects : [];
+  if (!projects.length) {
+    return '<div class="dashboard-empty"><p><strong>No saved projects yet.</strong></p><p class="field-hint">Save a project file in the <code>projects/</code> folder, then click Refresh. The Dashboard lists projects from the same folder.</p></div>';
+  }
+  const good = projects.filter((item) => item.ok);
+  const failed = projects.filter((item) => !item.ok);
+  const failedTitle = failed.length === 1 ? '1 project could not load' : `${failed.length} projects could not load`;
+  const failedNote = failed.length
+    ? callout(`<strong>${failedTitle}.</strong> The other projects still show their tables.${failed.map((item) => `<span class="catalog-error-line"><strong>${esc(item.path)}</strong>: ${esc(item.error || 'Could not load this project.')}</span>`).join('')}`, 'warn', 'alert')
+    : '';
+  const totalTables = Number(ui.totalTableCount || 0);
+  const summaryBits = [`${plural(ui.projectCount || projects.length, 'saved project', 'saved projects')} in projects/`];
+  if (search) summaryBits.push(`${formatInt(entries.length)} of ${plural(totalTables, 'table', 'tables')} match “${esc(search)}”`);
+  else summaryBits.push(plural(totalTables, 'table', 'tables'));
+  if (failed.length) summaryBits.push(`${plural(failed.length, 'project', 'projects')} could not load`);
+  const summary = `<div class="catalog-summary">${summaryBits.join(' · ')}</div>`;
+  if (!entries.length) {
+    let empty = '';
+    if (search && good.length) {
+      empty = `<div class="dashboard-empty"><p><strong>No tables match “${esc(search)}”.</strong></p><p class="field-hint">Try another table or column name, or clear the search.</p></div>`;
+    } else if (good.length) {
+      empty = '<div class="dashboard-empty"><p><strong>No live tables yet.</strong></p><p class="field-hint">The saved projects in projects/ have no step tables to show.</p></div>';
+    }
+    return `${failedNote}${summary}${empty}`;
+  }
+  const selected = entries.find((entry) => (entry.project_path || '') === (ui.selectedProjectPath || '') && entry.step_id === ui.selectedStepId) || entries[0];
+  const groups = good.map((project) => {
+    const projectEntries = entries.filter((entry) => (entry.project_path || '') === project.path);
+    if (!projectEntries.length) return '';
+    return `<div class="catalog-project-group">
+      <div class="catalog-project-label" title="${esc(project.path)}"><span class="catalog-project-name">${esc(project.name)}</span><span class="catalog-project-path">${esc(project.path)}</span></div>
+      ${projectEntries.map((entry) => catalogItemHtml(entry, selected)).join('')}
+    </div>`;
+  }).join('');
+  const isCurrent = Boolean(state.path) && (selected.project_path || '') === state.path;
+  return `${failedNote}${summary}<div class="catalog-layout">
+      <aside class="catalog-side" aria-label="Catalog tables">
+        <div class="catalog-list">
+          <div class="data-pane-label">PROJECTS <span class="count-badge">${formatInt(ui.projectCount || projects.length)}</span></div>
+          ${groups || '<p class="field-hint catalog-saved-empty">No tables to show.</p>'}
+        </div>
+      </aside>
+      <section class="catalog-main" aria-label="Table details">${catalogDetailHtml(selected, entries, { isCurrentProject: isCurrent })}</section>
+    </div>`;
+}
+
 function catalogModalHtml() {
   const ui = catalogUI || {};
+  const scope = ui.scope === 'projects' ? 'projects' : 'project';
+  const search = String(ui.search || '');
   const entries = Array.isArray(ui.entries) ? ui.entries : [];
   const saved = Array.isArray(ui.saved) ? ui.saved : [];
   const errors = Array.isArray(ui.errors) ? ui.errors : [];
+  const toolbar = `<div class="catalog-toolbar">
+      <label class="field-label" for="catalogScope">Scope</label>
+      <select id="catalogScope" class="select catalog-scope-select">
+        <option value="project" ${scope === 'project' ? 'selected' : ''}>This project</option>
+        <option value="projects" ${scope === 'projects' ? 'selected' : ''}>Saved projects (projects/)</option>
+      </select>
+      <label class="field-label" for="catalogSearch">Search</label>
+      <input type="search" id="catalogSearch" class="text-input catalog-search-input" placeholder="Table or column name" autocomplete="off" spellcheck="false" value="${esc(search)}">
+      ${search ? '<button type="button" class="btn btn-secondary btn-compact" id="catalogSearchClear">Clear</button>' : ''}
+    </div>`;
   let body = '';
   if (ui.loading) {
-    body = '<div class="loading-pane"><span class="big-spinner"></span><span>Reading project tables…</span></div>';
+    body = `<div class="loading-pane"><span class="big-spinner"></span><span>${scope === 'projects' ? 'Reading saved projects…' : 'Reading project tables…'}</span></div>`;
   } else if (ui.error) {
     body = callout(esc(ui.error), 'warn', 'alert');
+  } else if (scope === 'projects') {
+    body = catalogProjectScopeHtml(ui, entries, search);
   } else if (!entries.length && !saved.length) {
-    body = `<div class="dashboard-empty"><p><strong>No tables yet.</strong></p><p class="field-hint">Add and run at least one step. Every step output appears here with preview rows, columns, and lineage. You can also save a SQL result from the SQL editor.</p></div>`;
+    body = search
+      ? `<div class="dashboard-empty"><p><strong>No tables match “${esc(search)}”.</strong></p><p class="field-hint">Try another table or column name, or clear the search. Saved tables match too.</p></div>`
+      : `<div class="dashboard-empty"><p><strong>No tables yet.</strong></p><p class="field-hint">Add and run at least one step. Every step output appears here with preview rows, columns, and lineage. You can also save a SQL result from the SQL editor.</p></div>`;
   } else {
     const selectedSaved = saved.find((item) => item.sql_name === ui.selectedSaved) || null;
     const selected = selectedSaved ? null : (entries.find((entry) => entry.step_id === ui.selectedStepId) || entries[entries.length - 1] || null);
@@ -5878,18 +5956,14 @@ function catalogModalHtml() {
       : '';
     const notice = ui.notice ? callout(ui.notice, 'info', 'check') : '';
     const saveError = ui.saveError ? callout(esc(ui.saveError), 'warn', 'alert') : '';
-    const items = entries.map((entry) => `<button type="button" class="catalog-item ${selected && entry.step_id === selected.step_id ? 'is-selected' : ''}" data-catalog-step="${esc(entry.step_id)}" aria-pressed="${selected && entry.step_id === selected.step_id ? 'true' : 'false'}">
-      <span class="catalog-item-name">${esc(entry.name)}</span>
-      <span class="catalog-item-sql">${esc(entry.sql_name)}</span>
-      <span class="catalog-item-meta">${plural(entry.row_count, 'row', 'rows')} · ${plural(entry.col_count, 'column', 'columns')}</span>
-    </button>`).join('');
+    const items = entries.map((entry) => catalogItemHtml(entry, selected)).join('');
     const savedItems = saved.map((item) => `<button type="button" class="catalog-item-saved ${selectedSaved && selectedSaved.sql_name === item.sql_name ? 'is-selected' : ''}" data-catalog-saved="${esc(item.sql_name)}" aria-pressed="${selectedSaved && selectedSaved.sql_name === item.sql_name ? 'true' : 'false'}">
       <span class="catalog-item-name">${esc(item.name)}</span>
       <span class="catalog-item-sql">${esc(item.sql_name)}</span>
       <span class="catalog-item-meta">v${formatInt(item.latest_version)} · ${plural(item.row_count, 'row', 'rows')} · ${plural(item.col_count, 'column', 'columns')}</span>
     </button>`).join('');
-    const liveList = entries.length ? items : '<p class="field-hint catalog-saved-empty">No live step tables.</p>';
-    const savedList = saved.length ? savedItems : '<p class="field-hint catalog-saved-empty">No saved tables yet. Open a live table and click Save to catalog.</p>';
+    const liveList = entries.length ? items : `<p class="field-hint catalog-saved-empty">${search ? 'No live step tables match.' : 'No live step tables.'}</p>`;
+    const savedList = saved.length ? savedItems : `<p class="field-hint catalog-saved-empty">${search ? 'No saved tables match.' : 'No saved tables yet. Open a live table and click Save to catalog.'}</p>`;
     const detail = selectedSaved
       ? catalogSavedDetailHtml(selectedSaved)
       : selected
@@ -5909,8 +5983,8 @@ function catalogModalHtml() {
       </div>`;
   }
   return `<div class="modal-backdrop"><div class="modal modal-xl catalog-modal" role="dialog" aria-modal="true" aria-label="Data catalog">
-    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('table', 18)}</span><div><h3>Data catalog</h3><p>Live step tables and saved copies, with preview rows, columns, and versions</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
-    <div class="modal-body">${body}</div>
+    <div class="modal-head"><div class="modal-title-wrap"><span class="modal-icon">${icon('table', 18)}</span><div><h3>Data catalog</h3><p>Live step tables and saved copies. Pick a scope and search table or column names.</p></div></div><button type="button" class="icon-btn" data-action="modal-close" title="Close" aria-label="Close">${icon('x', 18)}</button></div>
+    <div class="modal-body">${toolbar}${body}</div>
     <div class="modal-foot"><button type="button" class="btn btn-secondary btn-compact" id="catalogRefresh">${icon('refresh', 14)} Refresh</button><button type="button" class="btn btn-ghost" id="catalogClose">Close</button></div>
   </div></div>`;
 }
@@ -5925,9 +5999,62 @@ function bindCatalogModal() {
     renderCatalogModal();
     await refreshCatalogModal();
   });
+  const scopeSelect = $('#catalogScope');
+  if (scopeSelect) scopeSelect.addEventListener('change', async () => {
+    if (!catalogUI) return;
+    catalogUI.scope = scopeSelect.value === 'projects' ? 'projects' : 'project';
+    catalogUI.selectedStepId = '';
+    catalogUI.selectedProjectPath = '';
+    catalogUI.selectedSaved = '';
+    catalogUI.selectedVersion = 0;
+    catalogUI.notice = '';
+    catalogUI.saveError = '';
+    catalogUI.loading = true;
+    renderCatalogModal();
+    await refreshCatalogModal();
+    const again = $('#catalogScope');
+    if (again) again.focus();
+  });
+  const searchInput = $('#catalogSearch');
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      if (!catalogUI) return;
+      catalogUI.search = searchInput.value;
+      catalogUI.searchCaret = searchInput.selectionStart == null ? searchInput.value.length : searchInput.selectionStart;
+      catalogUI.focusTarget = 'search';
+      if (catalogUI.searchTimer) clearTimeout(catalogUI.searchTimer);
+      catalogUI.searchTimer = setTimeout(() => {
+        if (!catalogUI) return;
+        catalogUI.searchTimer = null;
+        refreshCatalogModal();
+      }, 250);
+    });
+    searchInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      if (!catalogUI) return;
+      if (catalogUI.searchTimer) { clearTimeout(catalogUI.searchTimer); catalogUI.searchTimer = null; }
+      catalogUI.search = searchInput.value;
+      catalogUI.searchCaret = searchInput.value.length;
+      catalogUI.focusTarget = 'search';
+      refreshCatalogModal();
+    });
+  }
+  const clearSearch = $('#catalogSearchClear');
+  if (clearSearch) clearSearch.addEventListener('click', () => {
+    if (!catalogUI) return;
+    if (catalogUI.searchTimer) { clearTimeout(catalogUI.searchTimer); catalogUI.searchTimer = null; }
+    catalogUI.search = '';
+    catalogUI.searchCaret = 0;
+    catalogUI.focusTarget = 'search';
+    const inputEl = $('#catalogSearch');
+    if (inputEl) inputEl.value = '';
+    refreshCatalogModal();
+  });
   $$('[data-catalog-step]').forEach((btn) => btn.addEventListener('click', () => {
     if (!catalogUI) return;
     catalogUI.selectedStepId = btn.dataset.catalogStep || '';
+    catalogUI.selectedProjectPath = btn.dataset.catalogProject || '';
     catalogUI.selectedSaved = '';
     catalogUI.selectedVersion = 0;
     catalogUI.notice = '';
@@ -6106,6 +6233,19 @@ function renderCatalogModal() {
   bindCatalogModal();
   enhanceAccessibility(root);
   if (document.activeElement === lastModalFocus || !document.activeElement || !root.contains(document.activeElement)) focusModal();
+  const focusTarget = catalogUI.focusTarget || '';
+  catalogUI.focusTarget = '';
+  if (focusTarget === 'search') {
+    const input = root.querySelector('#catalogSearch');
+    if (input) {
+      input.focus();
+      try {
+        const caret = Math.min(Number(catalogUI.searchCaret) || input.value.length, input.value.length);
+        input.setSelectionRange(caret, caret);
+      } catch (error) { /* ignore */ }
+    }
+    return;
+  }
   const selectedItem = root.querySelector('.catalog-item.is-selected, .catalog-item-saved.is-selected');
   if (selectedItem) {
     const active = document.activeElement;
@@ -6116,33 +6256,71 @@ function renderCatalogModal() {
 }
 
 async function refreshCatalogModal() {
+  const ui = catalogUI;
+  if (!ui) return;
+  const scope = ui.scope === 'projects' ? 'projects' : 'project';
+  const search = String(ui.search || '');
   try {
-    const data = await postJson('/api/catalog', { ...projectRequestBase(), preview_rows: 10 });
-    if (!catalogUI) return;
-    catalogUI.entries = Array.isArray(data.entries) ? data.entries : [];
-    catalogUI.errors = Array.isArray(data.errors) ? data.errors : [];
-    catalogUI.saved = Array.isArray(data.saved) ? data.saved : [];
-    catalogUI.duration = data.duration_ms || 0;
-    catalogUI.stepCount = data.step_count || 0;
-    if (catalogUI.selectedSaved && !catalogUI.saved.some((item) => item.sql_name === catalogUI.selectedSaved)) {
-      catalogUI.selectedSaved = '';
-      catalogUI.selectedVersion = 0;
+    const payload = scope === 'projects'
+      ? { scope, search, preview_rows: 10 }
+      : { ...projectRequestBase(), scope, search, preview_rows: 10 };
+    const data = await postJson('/api/catalog', payload);
+    if (!catalogUI || catalogUI !== ui) return;
+    if (scope === 'projects') {
+      const projects = Array.isArray(data.projects) ? data.projects : [];
+      const entries = [];
+      projects.forEach((project) => {
+        (Array.isArray(project.entries) ? project.entries : []).forEach((entry) => {
+          entries.push({ ...entry, project_name: project.name || entry.project_name || '', project_path: project.path || entry.project_path || '' });
+        });
+      });
+      ui.projects = projects;
+      ui.entries = entries;
+      ui.saved = [];
+      ui.errors = [];
+      ui.projectCount = Number(data.project_count || projects.length) || 0;
+      ui.failedCount = Number(data.failed_count || 0) || 0;
+      ui.tableCount = Number(data.table_count || entries.length) || 0;
+      ui.totalTableCount = Number(data.total_table_count || entries.length) || 0;
+      const selected = entries.find((entry) => (entry.project_path || '') === (ui.selectedProjectPath || '') && entry.step_id === ui.selectedStepId);
+      if (!selected) {
+        ui.selectedProjectPath = entries.length ? entries[0].project_path || '' : '';
+        ui.selectedStepId = entries.length ? entries[0].step_id : '';
+      }
+      ui.selectedSaved = '';
+      ui.selectedVersion = 0;
+    } else {
+      ui.projects = [];
+      ui.entries = Array.isArray(data.entries) ? data.entries : [];
+      ui.errors = Array.isArray(data.errors) ? data.errors : [];
+      ui.saved = Array.isArray(data.saved) ? data.saved : [];
+      ui.duration = data.duration_ms || 0;
+      ui.stepCount = data.step_count || 0;
+      ui.projectCount = 0;
+      ui.failedCount = 0;
+      ui.tableCount = ui.entries.length;
+      ui.totalTableCount = Number(data.total_table_count ?? ui.entries.length) || ui.entries.length;
+      if (ui.selectedSaved && !ui.saved.some((item) => item.sql_name === ui.selectedSaved)) {
+        ui.selectedSaved = '';
+        ui.selectedVersion = 0;
+      }
+      if (!ui.selectedSaved && !ui.entries.some((entry) => entry.step_id === ui.selectedStepId)) {
+        ui.selectedStepId = ui.entries.length ? ui.entries[ui.entries.length - 1].step_id : '';
+      }
+      ui.selectedProjectPath = '';
     }
-    if (!catalogUI.selectedSaved && !catalogUI.entries.some((entry) => entry.step_id === catalogUI.selectedStepId)) {
-      catalogUI.selectedStepId = catalogUI.entries.length ? catalogUI.entries[catalogUI.entries.length - 1].step_id : '';
-    }
-    catalogUI.error = '';
+    ui.error = '';
   } catch (error) {
-    if (catalogUI) catalogUI.error = error.message || String(error);
+    if (catalogUI === ui) ui.error = error.message || String(error);
   }
-  if (!catalogUI) return;
-  catalogUI.loading = false;
+  if (!catalogUI || catalogUI !== ui) return;
+  ui.loading = false;
   renderCatalogModal();
 }
 
 async function openCatalogModal() {
   if (!state.project) return;
-  catalogUI = { entries: [], saved: [], errors: [], loading: true, error: '', selectedStepId: '', selectedSaved: '', selectedVersion: 0, duration: 0, stepCount: 0, notice: '', saveError: '', saving: false, deleting: false };
+  catalogUI = { entries: [], saved: [], errors: [], loading: true, error: '', selectedStepId: '', selectedSaved: '', selectedVersion: 0, duration: 0, stepCount: 0, notice: '', saveError: '', saving: false, deleting: false, scope: 'project', search: '', projects: [], projectCount: 0, failedCount: 0, tableCount: 0, totalTableCount: 0, searchTimer: null, focusTarget: '', searchCaret: 0, selectedProjectPath: '' };
   renderCatalogModal();
   await refreshCatalogModal();
 }

@@ -33,7 +33,13 @@ from .apis import (
 )
 from .backups import compare_backup, list_backups, restore_backup
 from .bundles import export_project_bundle, import_project_bundle
-from .catalog import build_catalog, delete_saved_catalog, run_catalog_sql, save_catalog_table
+from .catalog import (
+    build_catalog,
+    catalog_across_projects,
+    delete_saved_catalog,
+    run_catalog_sql,
+    save_catalog_table,
+)
 from .dashboard import dashboard_summary
 from .databases import list_connection_tables, test_connection
 from .diff import diff_tables
@@ -1028,17 +1034,33 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def _handle_catalog(self) -> None:
         body = self._read_json()
-        project, base_dir, project_path, params = self._project_context(body)
+        scope = str(body.get("scope") or "project").strip().lower()
+        raw_search = body.get("search")
+        search = raw_search.strip() if isinstance(raw_search, str) else ""
         try:
             preview_rows = int(body.get("preview_rows") or 10)
         except (TypeError, ValueError):
             preview_rows = 10
+        if scope == "projects":
+            payload = catalog_across_projects(
+                [APP_ROOT / "projects"],
+                search=search,
+                preview_rows=preview_rows,
+            )
+            for item in payload["projects"]:
+                item["path"] = _display_app_path(item["path"])
+                for entry in item["entries"]:
+                    entry["project_path"] = _display_app_path(entry["project_path"])
+            self._send_json(200, payload)
+            return
+        project, base_dir, project_path, params = self._project_context(body)
         payload = build_catalog(
             project,
             base_dir,
             params=params,
             project_path=project_path or None,
             preview_rows=preview_rows,
+            search=search,
         )
         self._send_json(200, payload)
 

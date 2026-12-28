@@ -8,6 +8,7 @@ not installed.
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import threading
 import time
@@ -1102,6 +1103,154 @@ class BrowserFollowupUITests(unittest.TestCase):
                 if (item) await postJson('/api/apis/shared/delete', { id: item.id });
             }"""
         )
+
+    def test_catalog_across_projects_and_search_ui(self):
+        page = self.page
+        projects_dir = self.home / "projects"
+        projects_dir.mkdir(parents=True, exist_ok=True)
+        data_dir = projects_dir / "data"
+        data_dir.mkdir(exist_ok=True)
+        try:
+            (data_dir / "alpha.csv").write_text("region,manager_name\nWest,Mai\nEast,Priya\n", encoding="utf-8")
+            (data_dir / "beta.csv").write_text("order_id,status_code\n1,paid\n", encoding="utf-8")
+            (projects_dir / "alpha.pymorph").write_text(
+                json.dumps(
+                    {
+                        "name": "Alpha Sales",
+                        "steps": [
+                            {
+                                "id": "load_alpha",
+                                "type": "source",
+                                "name": "Load alpha.csv",
+                                "config": {"path": "data/alpha.csv", "format": "csv"},
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (projects_dir / "beta.pymorph").write_text(
+                json.dumps(
+                    {
+                        "name": "Beta Orders",
+                        "steps": [
+                            {
+                                "id": "load_beta",
+                                "type": "source",
+                                "name": "Load beta.csv",
+                                "config": {"path": "data/beta.csv", "format": "csv"},
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (projects_dir / "broken.pymorph").write_text("{not valid json", encoding="utf-8")
+
+            # Open the catalog: this project scope, with the scope and search controls.
+            with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+                page.click("#catalogBtn")
+            page.wait_for_selector("#modalRoot .catalog-item")
+            self.assertEqual(page.input_value("#modalRoot #catalogScope"), "project")
+            self.assertEqual(page.input_value("#modalRoot #catalogSearch"), "")
+            self.assertEqual(page.locator("#modalRoot .catalog-item").count(), 8)
+
+            # Search finds a column name in this project.
+            page.fill("#modalRoot #catalogSearch", "unit_price")
+            page.wait_for_function("() => document.querySelectorAll('#modalRoot .catalog-item').length === 4")
+            names = page.locator("#modalRoot .catalog-item .catalog-item-name").all_inner_texts()
+            self.assertEqual(
+                names,
+                ["Load orders.csv", "Join orders with regions", "Keep paid orders", "Calculate revenue"],
+            )
+            self.assertEqual(page.input_value("#modalRoot #catalogSearch"), "unit_price")
+            self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "catalogSearch")
+            self.assertEqual(page.locator("#modalRoot #catalogSearchClear").count(), 1)
+
+            # Clear puts every live table back.
+            with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+                page.click("#modalRoot #catalogSearchClear")
+            page.wait_for_function("() => document.querySelectorAll('#modalRoot .catalog-item').length === 8")
+            self.assertEqual(page.input_value("#modalRoot #catalogSearch"), "")
+
+            # Switch the scope to saved projects in projects/.
+            with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST") as scope_info:
+                page.select_option("#modalRoot #catalogScope", "projects")
+            self.assertEqual(scope_info.value.status, 200)
+            self.assertEqual(scope_info.value.json()["scope"], "projects")
+            page.wait_for_selector("#modalRoot .catalog-project-group")
+            self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "catalogScope")
+            side_text = page.inner_text("#modalRoot .catalog-side")
+            self.assertIn("Alpha Sales", side_text)
+            self.assertIn("Beta Orders", side_text)
+            self.assertIn("projects/alpha.pymorph", side_text)
+            self.assertIn("projects/beta.pymorph", side_text)
+
+            # A project that cannot load shows a clear error; the others stay.
+            modal_text = page.inner_text("#modalRoot .catalog-modal")
+            self.assertIn("1 project could not load", modal_text)
+            self.assertIn("projects/broken.pymorph", modal_text)
+            self.assertIn("Could not load the project", modal_text)
+            self.assertEqual(page.locator("#modalRoot .catalog-item").count(), 2)
+            detail_text = page.inner_text("#modalRoot .catalog-main")
+            self.assertIn("projects/alpha.pymorph", detail_text)
+            self.assertIn("to query or save this table", detail_text)
+            self.assertEqual(page.locator("#modalRoot #catalogSaveBtn").count(), 0)
+            self.assertEqual(page.locator("#modalRoot #catalogQueryBtn").count(), 0)
+            self.assertEqual(page.locator("#modalRoot #catalogGoStepBtn").count(), 0)
+
+            # Pick the table from the second project.
+            page.locator("#modalRoot .catalog-item", has_text="load_beta_csv").click()
+            page.wait_for_function("() => document.querySelector('#modalRoot .catalog-detail h4')?.textContent?.includes('Load beta.csv')")
+            self.assertIn("projects/beta.pymorph", page.inner_text("#modalRoot .catalog-main"))
+
+            # Search across projects finds a column, then a column in the other project.
+            page.fill("#modalRoot #catalogSearch", "manager_name")
+            with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST") as search_info:
+                page.locator("#modalRoot #catalogSearch").press("Enter")
+            self.assertEqual(search_info.value.json()["search"], "manager_name")
+            page.wait_for_function("() => document.querySelectorAll('#modalRoot .catalog-item').length === 1")
+            self.assertIn("Load alpha.csv", page.inner_text("#modalRoot .catalog-item"))
+            summary = page.inner_text("#modalRoot .catalog-summary")
+            self.assertIn("1 of 2 tables match", summary)
+            self.assertIn("1 project could not load", page.inner_text("#modalRoot .catalog-modal"))
+
+            page.fill("#modalRoot #catalogSearch", "status_code")
+            with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+                page.locator("#modalRoot #catalogSearch").press("Enter")
+            page.wait_for_function("() => document.querySelectorAll('#modalRoot .catalog-item').length === 1")
+            self.assertIn("Load beta.csv", page.inner_text("#modalRoot .catalog-item"))
+
+            page.fill("#modalRoot #catalogSearch", "no_such_column")
+            with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+                page.locator("#modalRoot #catalogSearch").press("Enter")
+            page.wait_for_function("() => document.querySelector('#modalRoot .catalog-modal')?.innerText.includes('No tables match')")
+            self.assertEqual(page.locator("#modalRoot .catalog-item").count(), 0)
+            self.assertIn("projects/broken.pymorph", page.inner_text("#modalRoot .catalog-modal"))
+
+            # Clear brings both projects back.
+            with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+                page.click("#modalRoot #catalogSearchClear")
+            page.wait_for_function("() => document.querySelectorAll('#modalRoot .catalog-item').length === 2")
+            page.keyboard.press("Escape")
+            page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+            self.assertEqual(page.evaluate("() => document.activeElement?.id || ''"), "catalogBtn")
+
+            # Back in this project scope, the catalog still shows the open project tables.
+            with page.expect_response(lambda r: "/api/catalog" in r.url and r.request.method == "POST"):
+                page.click("#catalogBtn")
+            page.wait_for_selector("#modalRoot .catalog-item")
+            self.assertEqual(page.input_value("#modalRoot #catalogScope"), "project")
+            self.assertEqual(page.locator("#modalRoot .catalog-item").count(), 8)
+            page.keyboard.press("Escape")
+            page.wait_for_function("() => !document.querySelector('#modalRoot .modal-backdrop')")
+        finally:
+            shutil.rmtree(data_dir, ignore_errors=True)
+            for name in ("alpha.pymorph", "beta.pymorph", "broken.pymorph"):
+                try:
+                    (projects_dir / name).unlink()
+                except OSError:
+                    pass
 
     def test_catalog_and_sql_editor_ui(self):
         page = self.page
